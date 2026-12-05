@@ -46,7 +46,7 @@ Then update `~/.clasprc.json` with the new tokens.
 | `Config.js` | Sheet readers (getAllConfig, getMealOptions, getPricing, getFields, etc.) |
 | `Stripe.js` | Stripe Checkout Sessions API, webhook handler, fee calculation |
 | `RegenerateFormData.js` | **Run `regenerateFormData()` after any sheet changes.** Compiles sheet data into Script Properties for fast page loads. |
-| `Admin.js` | Spreadsheet menu "Registration Admin" → sidebar for recording manual payments |
+| `Admin.js` | Spreadsheet menu "Registration Admin" → "Record Payment" sidebar for manual payments; "Update Website from Sheet" runs `regenerateFormData()` |
 | `Bootstrap.js` | ⚠️ ONE-TIME setup. Creates all sheet tabs with sample data. **Will overwrite existing data.** |
 | `Index.html` | The registration form (email-first flow) |
 | `Status.html` | Status lookup page (for direct URL access) |

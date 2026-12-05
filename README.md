@@ -37,7 +37,7 @@ docs/
 ## Workflow
 
 1. Edit sheet data (Config, Meals, Pricing, Fields, Chapters, Affiliations)
-2. Run `regenerateFormData()` in Apps Script editor to recompile
+2. Run **Registration Admin → Update Website from Sheet** in the spreadsheet (or `regenerateFormData()` in the Apps Script editor) to recompile
 3. Push and deploy:
    ```bash
    cd src && npx clasp push --force

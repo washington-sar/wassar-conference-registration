@@ -1,13 +1,32 @@
 /**
  * Admin.gs — Admin tools for managing payments.
  *
- * Adds a "Registration Admin" menu to the spreadsheet with a "Record Payment" option.
+ * Adds a "Registration Admin" menu to the spreadsheet with "Record Payment" and
+ * "Update Website from Sheet" options.
  */
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Registration Admin')
     .addItem('Record Payment', 'showPaymentSidebar')
+    .addSeparator()
+    .addItem('Update Website from Sheet', 'refreshWebsiteData')
     .addToUi();
+}
+
+/**
+ * Menu action: recompiles Config/Meals/Pricing/Fields/Chapters/Affiliations into the
+ * cached form data the website serves. No code redeploy is needed for sheet edits.
+ */
+function refreshWebsiteData() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  try {
+    regenerateFormData();
+    ss.toast('The registration website now reflects the current sheet data. Reload the site to see changes.',
+      'Website updated', 8);
+  } catch (e) {
+    ss.toast('Update failed: ' + e.message, 'Website update error', 15);
+    throw e;
+  }
 }
 
 function showPaymentSidebar() {
