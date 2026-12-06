@@ -1,2 +1,10 @@
 .clasp.json
 node_modules/
+# Credentials — never commit
+.clasprc.json
+.env
+.env.*
+*.pem
+*.key
+service-account*.json
+credentials*.json

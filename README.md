@@ -67,4 +67,4 @@ Most changes only require editing the Google Sheet tabs:
 - **Config tab**: Update event name, dates, cutoff date, contacts
 - Then run `regenerateFormData()` to recompile
 
-See [CONTEXT.md](CONTEXT.md) for full documentation including Go-Live Checklist and Stripe setup.
+See [AGENTS.md](AGENTS.md) for full operational documentation: deploy, iframe embedding, Google Cloud billing, Stripe setup, and the annual rollover checklist.
