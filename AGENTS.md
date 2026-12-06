@@ -7,6 +7,25 @@ Operational notes for anyone (human or AI agent) working on this repo. User-faci
 ## What This Is
 A Google Apps Script web app replacing the old Google Form-based registration for the Washington SAR annual conference. Built for the `washingtonsar.org` Google Workspace.
 
+## Component Inventory
+Everything the system depends on. If the current maintainer can't continue, a successor needs access to each of these. Most are already shared through the organization's accounts.
+
+| Component | Where it lives | What it does | If it breaks / lapses | Who has access |
+|-----------|----------------|--------------|-----------------------|----------------|
+| Google Sheet "WSSAR Conference Registration" | washingtonsar.org Google Drive | All config (Config, Meals, Pricing…) and all data (Registrations, Guests, Payments) | Site can't load or save | _fill in_ |
+| Apps Script project | Bound to the Sheet (Extensions → Apps Script) | The web app itself; also sends confirmation/OTP emails | Site down | _fill in_ |
+| registration@washingtonsar.org | Google Workspace account | Owns and deploys the script; emails are sent from it | Deploys and emails fail | _fill in_ |
+| GCP project `509283132994` | console.cloud.google.com | OAuth consent screen (lets non-Workspace users open the site); hosts the webhook relay | Outside users blocked; card payments stop auto-marking paid | _fill in_ |
+| GCP billing account | Linked to the GCP project | Keeps the Cloud Function running (~$0/mo) | **Webhooks fail silently** (happened Nov–Dec 2026) | _fill in_ |
+| Cloud Function `stripeWebhookProxy` | GCP project above; source in `cloud-function/` | Relays Stripe webhooks to Apps Script | Card payments stop auto-marking paid (can still record by hand) | (same as GCP) |
+| Stripe account (the one *without* "[Donorbox]") | dashboard.stripe.com | Card payments, receipts, webhooks; keys stored in Script Properties | Card payments fail; check/Zelle still work | _fill in_ |
+| GitHub repo + Pages | github.com/washington-sar | Source code; temporary iframe wrapper (`docs/`) | Code history only; site still runs from Apps Script | washington-sar org admins |
+| Cloudflare DNS for wassarccc.org | Cloudflare | CNAME for the temporary `registration.wassarccc.org` | Temporary URL stops resolving | _fill in_ |
+| Final host page on washingtonsar.org | TBD (webmaster) | Embeds the iframe for the public | Public link breaks; direct Apps Script URL still works | webmaster |
+| clasp CLI login | Maintainer's computer (`~/.clasprc.json`) | Pushing code changes from git | Only needed for code changes; sheet edits don't need it | each maintainer logs in themselves |
+
+**Routine maintenance needs only the Sheet** (edit tabs → Registration Admin → Update Website from Sheet; record check/Zelle payments via Record Payment). Code changes need the repo + clasp. The others only matter when something breaks or a renewal or billing issue comes up.
+
 ## Repository
 - **GitHub**: https://github.com/washington-sar/wassar-conference-registration (public — required for free GitHub Pages; see [Iframe wrapper](#iframe-wrapper--custom-domain))
 - **Local clone**: `~/git/wassar-conference-registration`
