@@ -92,6 +92,10 @@ Then update `~/.clasprc.json` with the new tokens.
 - **Test mode**: `StripeTestMode = TRUE` in Config → uses `STRIPE_TEST_KEY`
 - **Live mode**: `StripeTestMode = FALSE` in Config → uses `STRIPE_SECRET_KEY`
 - **Webhooks**: Configured for both test and live modes, listening for `checkout.session.completed`
+- **Which Stripe account**: The Stripe login holds two accounts. Conference payments go to the new one, the one *without* the "[Donorbox]" prefix. Both `STRIPE_TEST_KEY` (sandbox) and `STRIPE_SECRET_KEY` (live) belong to it.
+- **Webhook verification**: Apps Script can't read the `Stripe-Signature` header, so signing secrets aren't used. `handleStripeWebhook` instead re-fetches the checkout session from the Stripe API and records a payment only if Stripe reports it as paid. Forged webhooks, and test-mode events while in live mode, are rejected.
+- **Webhook relay**: Stripe → Cloud Function `stripeWebhookProxy` (GCP project 509283132994) → Apps Script. The relay exists because Stripe treats Apps Script's 302 response as a failed delivery. **It needs an active GCP billing account.** The original free-trial billing account closed and webhooks silently failed (Nov–Dec 2026) until it was upgraded. Expected cost is ~$0 (Always Free tier). A budget alert is recommended.
+- **Never put secrets on the Config tab**: every Config row is copied into the public page source. Use Script Properties.
 - **Payment status**: Shows card brand + last4 (e.g., "Paid - Visa 4242") via expanded payment intent
 - **Itemized receipt**: Registration & Meals, Raffle Tickets, Donation (tax-deductible w/ EIN), CC Processing Fee
 - **Tax-deductible**: Donation amount + EIN 91-1167420 shown on Stripe receipt metadata and paid status page

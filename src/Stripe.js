@@ -139,13 +139,13 @@ function buildLineItems(formData) {
 
 /**
  * Stripe webhook handler. Called via doPost() when Stripe sends a
- * checkout.session.completed event.
+ * checkout.session.completed event (relayed through the Cloud Function proxy).
  *
- * To set up:
- * 1. Deploy this script as a web app
- * 2. In Stripe Dashboard > Webhooks, add the web app URL
- * 3. Select "checkout.session.completed" event
- * 4. Copy the webhook signing secret to the Config sheet as "StripeWebhookSecret"
+ * Apps Script cannot read request headers, so the Stripe-Signature header can't be
+ * checked here. Instead, the event body is treated as a hint only: the session is
+ * re-fetched from the Stripe API with our secret key, and only a session that Stripe
+ * itself reports as paid is recorded. Forged or test-mode events (when in live mode)
+ * fail this lookup and are ignored.
  */
 function handleStripeWebhook(postData) {
   try {
@@ -155,7 +155,33 @@ function handleStripeWebhook(postData) {
       return { status: 'ignored', type: event.type };
     }
 
-    var session = event.data.object;
+    var sessionId = event.data && event.data.object && event.data.object.id;
+    if (!sessionId || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) {
+      return { status: 'error', message: 'Invalid session id' };
+    }
+
+    var testMode = String(getConfigValue('StripeTestMode')).trim().toUpperCase();
+    var propKey = (testMode === 'TRUE') ? 'STRIPE_TEST_KEY' : 'STRIPE_SECRET_KEY';
+    var secretKey = PropertiesService.getScriptProperties().getProperty(propKey);
+    if (!secretKey) {
+      return { status: 'error', message: 'Stripe key not configured' };
+    }
+
+    // Verify with Stripe: fetch the session (and its charge, for card details)
+    var resp = UrlFetchApp.fetch('https://api.stripe.com/v1/checkout/sessions/' + sessionId +
+        '?expand[]=payment_intent.latest_charge', {
+      headers: { 'Authorization': 'Basic ' + Utilities.base64Encode(secretKey + ':') },
+      muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() !== 200) {
+      Logger.log('Webhook rejected: session ' + sessionId + ' not found (HTTP ' + resp.getResponseCode() + ')');
+      return { status: 'rejected', message: 'Session not verified' };
+    }
+    var session = JSON.parse(resp.getContentText());
+    if (session.payment_status !== 'paid') {
+      return { status: 'ignored', message: 'Session not paid' };
+    }
+
     var registrationId = session.client_reference_id;
     var amountPaid = session.amount_total / 100;
     var payerEmail = session.customer_details ? session.customer_details.email : '';
@@ -164,34 +190,13 @@ function handleStripeWebhook(postData) {
       return { status: 'error', message: 'No client_reference_id' };
     }
 
-    // Get payment method details (card brand + last4)
+    // Card brand + last4 from the verified charge
     var paymentLabel = 'Card';
-    try {
-      var piId = session.payment_intent;
-      if (piId) {
-        var testMode = String(getConfigValue('StripeTestMode')).trim().toUpperCase();
-        var propKey = (testMode === 'TRUE') ? 'STRIPE_TEST_KEY' : 'STRIPE_SECRET_KEY';
-        var secretKey = PropertiesService.getScriptProperties().getProperty(propKey);
-        if (secretKey) {
-          var piResp = UrlFetchApp.fetch('https://api.stripe.com/v1/payment_intents/' + piId + '?expand[]=latest_charge', {
-            headers: { 'Authorization': 'Basic ' + Utilities.base64Encode(secretKey + ':') },
-            muteHttpExceptions: true
-          });
-          var pi = JSON.parse(piResp.getContentText());
-          var charge = null;
-          if (pi.latest_charge && typeof pi.latest_charge === 'object') {
-            charge = pi.latest_charge;
-          } else if (pi.charges && pi.charges.data && pi.charges.data[0]) {
-            charge = pi.charges.data[0];
-          }
-          if (charge && charge.payment_method_details && charge.payment_method_details.card) {
-            var card = charge.payment_method_details.card;
-            paymentLabel = (card.brand || 'Card').charAt(0).toUpperCase() + (card.brand || '').slice(1) + ' ' + card.last4;
-          }
-        }
-      }
-    } catch(e) {
-      Logger.log('Could not fetch card details: ' + e.message);
+    var pi = session.payment_intent;
+    var charge = (pi && typeof pi === 'object' && pi.latest_charge && typeof pi.latest_charge === 'object') ? pi.latest_charge : null;
+    if (charge && charge.payment_method_details && charge.payment_method_details.card) {
+      var card = charge.payment_method_details.card;
+      paymentLabel = (card.brand || 'Card').charAt(0).toUpperCase() + (card.brand || '').slice(1) + ' ' + card.last4;
     }
 
     // Record payment
@@ -202,7 +207,7 @@ function handleStripeWebhook(postData) {
       'Stripe',
       amountPaid,
       payerEmail,
-      session.payment_intent || session.id
+      (pi && typeof pi === 'object' ? pi.id : pi) || session.id
     ]);
 
     // Update registration status
