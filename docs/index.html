@@ -2,11 +2,759 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WASSAR Conference Registration</title>
-  <style>body,html{margin:0;padding:0;height:100%;overflow:hidden}iframe{width:100%;height:100%;border:none}</style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f5f5f5; color: #333; }
+    .container { max-width: 700px; margin: 20px auto; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden; }
+    .header { background: #1a5490; color: #fff; padding: 24px; text-align: center; }
+    .header h1 { font-size: 22px; }
+    .header p { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+    .header.with-logo { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px 24px; }
+    .header .logo { width: 72px; height: 72px; flex-shrink: 0; border-radius: 50%; background: #fff;
+      padding: 3px; object-fit: contain; }
+    @media (max-width: 480px) { .header .logo { width: 52px; height: 52px; } .header h1 { font-size: 18px; } }
+    .closed { padding: 40px; text-align: center; }
+    .closed h2 { color: #c0392b; }
+    .progress { display: flex; padding: 16px 24px; background: #f0f8ff; border-bottom: 1px solid #ddd; }
+    .progress .step { flex: 1; text-align: center; font-size: 12px; color: #999; position: relative; }
+    .progress .step.active { color: #1a5490; font-weight: bold; }
+    .progress .step.done { color: #27ae60; }
+    .progress .step::after { content: ''; position: absolute; top: -8px; left: 50%;
+      transform: translateX(-50%); width: 10px; height: 10px; border-radius: 50%; background: #ddd; }
+    .progress .step.active::after { background: #1a5490; }
+    .progress .step.done::after { background: #27ae60; }
+    .form-section { display: none; padding: 24px; }
+    .form-section.active { display: block; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-weight: bold; margin-bottom: 4px; font-size: 14px; }
+    .form-group .hint { font-size: 12px; color: #666; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="tel"], input[type="number"],
+    select, textarea {
+      width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    textarea { resize: vertical; min-height: 60px; }
+    .required::after { content: ' *'; color: #c0392b; }
+    .checkbox-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .checkbox-group label { font-weight: normal; font-size: 13px; display: flex; align-items: center; gap: 4px; }
+    .meal-event { background: #f9f9f9; padding: 12px; border-radius: 4px; margin-bottom: 12px; }
+    .meal-event h4 { margin-bottom: 8px; color: #1a5490; }
+    .meal-person { font-weight: bold; font-size: 13px; color: #555; margin: 8px 0 4px 0; }
+    .guest-block { border: 1px solid #ddd; border-radius: 4px; padding: 16px; margin-bottom: 12px;
+      position: relative; }
+    .guest-block h4 { color: #1a5490; margin-bottom: 12px; }
+    .remove-guest { position: absolute; top: 12px; right: 12px; background: #e74c3c; color: #fff;
+      border: none; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+    .add-guest-btn { background: #27ae60; color: #fff; border: none; border-radius: 4px;
+      padding: 10px 20px; cursor: pointer; font-size: 14px; }
+    .running-total { background: #f0f8ff; border: 2px solid #1a5490; border-radius: 4px;
+      padding: 16px; margin: 16px 0; text-align: center; }
+    .running-total .amount { font-size: 28px; font-weight: bold; color: #1a5490; }
+    .btn-row { display: flex; justify-content: space-between; padding: 16px 24px;
+      border-top: 1px solid #eee; }
+    .btn { padding: 12px 28px; border: none; border-radius: 4px; font-size: 15px;
+      cursor: pointer; font-weight: bold; }
+    .btn-next { background: #1a5490; color: #fff; }
+    .btn-back { background: #ddd; color: #333; }
+    .btn-submit { background: #27ae60; color: #fff; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .review-section { background: #f9f9f9; padding: 16px; border-radius: 4px; margin-bottom: 12px; }
+    .review-section h4 { color: #1a5490; margin-bottom: 8px; }
+    .review-row { padding: 4px 0; font-size: 14px; }
+    .review-label { font-weight: bold; }
+    .review-meal-group { margin-bottom: 8px; }
+    .review-meal-group .review-person { font-weight: bold; color: #1a5490; font-size: 13px; margin-top: 6px; }
+    .review-meal-item { padding-left: 16px; font-size: 14px; }
+    .donation-note { font-size: 12px; color: #555; font-style: italic; margin-bottom: 8px; }
+    .status-link { text-align: center; padding: 12px; font-size: 13px; }
+    .status-link a { color: #1a5490; }
+    .spinner { display: none; text-align: center; padding: 40px; }
+    .spinner.active { display: block; }
+  </style>
 </head>
 <body>
-  <iframe src="https://script.google.com/a/washingtonsar.org/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec" allow="payment"></iframe>
+  <div class="container">
+    <div class="header with-logo">
+      <img class="logo" alt="Washington Society SAR conference logo" src="data:image/jpeg;base64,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">
+      <div>
+        <h1 id="eventName">Conference Registration</h1>
+        <p id="eventDates"></p>
+      </div>
+    </div>
+    <div id="closedMessage" class="closed" style="display:none">
+      <h2>Registration is Closed</h2>
+      <p>The registration deadline has passed. Please contact the conference organizer.</p>
+    </div>
+    <div id="loadingSpinner" class="spinner"></div>
+    <div id="formContent">
+      <div class="progress" id="progressBar"></div>
+
+      <!-- Step 0: Email -->
+      <div class="form-section active" data-step="0">
+        <h3>Enter Your Email Address</h3>
+        <p style="margin-bottom:12px;font-size:14px;color:#555">
+          Your email is used to look up your registration. Entering it will:
+        </p>
+        <ul style="margin:0 0 16px 20px;font-size:14px;color:#555;line-height:1.6">
+          <li><strong>New?</strong> Start a new registration</li>
+          <li><strong>Registered but not paid?</strong> Load your registration for editing</li>
+          <li><strong>Already paid?</strong> Show your confirmation status</li>
+        </ul>
+        <p style="margin-bottom:16px;font-size:13px;color:#888">
+          Confirmations and payment links come from <strong>registration@washingtonsar.org</strong> — check your spam folder if you don't see them.
+        </p>
+        <div class="form-group">
+          <label class="required" id="lbl-email">Email Address</label>
+          <input type="email" id="email" required style="font-size:16px;padding:12px"
+            onkeypress="if(event.key==='Enter'){event.preventDefault();emailContinue();}">
+        </div>
+        <div id="emailStatus" style="display:none"></div>
+      </div>
+
+      <!-- Step 1: Contact Info -->
+      <div class="form-section" data-step="1">
+        <div id="prefillBanner" style="display:none;background:#d4edda;border:1px solid #27ae60;border-radius:4px;padding:12px 16px;margin-bottom:16px;font-size:14px;color:#155724">
+          ✓ Your previous registration has been loaded. Review and update as needed.
+        </div>
+        <h3>Contact Information</h3>
+        <div class="form-group">
+          <label id="lbl-name" class="required">Compatriot Name</label>
+          <div class="hint" id="desc-name"></div>
+          <input type="text" id="name" required>
+        </div>
+        <div class="form-group">
+          <label id="lbl-phone">Phone Number</label>
+          <div class="hint" id="desc-phone"></div>
+          <input type="tel" id="phone">
+        </div>
+        <div class="form-group">
+          <label id="lbl-chapter">Chapter</label>
+          <div class="hint" id="desc-chapter"></div>
+          <select id="chapter"><option value="">Select...</option></select>
+        </div>
+        <div class="form-group">
+          <label id="lbl-officeTitle">Office/Title</label>
+          <div class="hint" id="desc-officeTitle"></div>
+          <input type="text" id="officeTitle">
+        </div>
+        <div class="form-group">
+          <label id="lbl-affiliations">Compatriot Affiliations</label>
+          <div class="hint" id="desc-affiliations"></div>
+          <div class="checkbox-group" id="affiliationOptions"></div>
+          <input type="text" id="affiliationsOther" placeholder="Other (please specify)" style="display:none;margin-top:8px">
+        </div>
+        <div class="form-group">
+          <label id="lbl-additionalDetails">Additional Details</label>
+          <div class="hint" id="desc-additionalDetails"></div>
+          <textarea id="additionalDetails"></textarea>
+        </div>
+        <div class="form-group">
+          <label id="lbl-lodging">Where are you staying?</label>
+          <div class="hint" id="desc-lodging"></div>
+          <input type="text" id="lodging">
+        </div>
+      </div>
+
+      <!-- Step 2: Guests -->
+      <div class="form-section" data-step="2">
+        <h3>Guest Information</h3>
+        <p style="margin-bottom:16px;font-size:14px;color:#666">
+          Add any guests attending with you. Each guest can select their own meals.
+        </p>
+        <div id="guestList"></div>
+        <button type="button" class="add-guest-btn" onclick="addGuest()">+ Add Guest</button>
+      </div>
+
+      <!-- Step 3: Meals + Special Requests -->
+      <div class="form-section" data-step="3">
+        <h3>Meal Selections</h3>
+        <div id="mealSelections"></div>
+        <div class="form-group" style="margin-top:16px">
+          <label id="lbl-specialMealRequests">Special Meal Requests</label>
+          <div class="hint" id="desc-specialMealRequests">Gluten-free, allergies, dietary restrictions, etc.</div>
+          <textarea id="specialMealRequests"></textarea>
+        </div>
+      </div>
+
+      <!-- Step 4: Extras (raffle + donation) -->
+      <div class="form-section" data-step="4">
+        <h3>Extras</h3>
+        <div class="form-group">
+          <label>Raffle Tickets</label>
+          <div class="hint" id="rafflePriceHint"></div>
+          <input type="number" id="raffleTickets" min="0" value="0" onchange="updateTotal()">
+        </div>
+        <div class="form-group">
+          <label>Donation</label>
+          <div class="donation-note" id="donationNote"></div>
+          <div id="donationOptions"></div>
+        </div>
+        <div class="running-total">
+          <div>Estimated Total</div>
+          <div class="amount" id="runningTotal">$0.00</div>
+        </div>
+      </div>
+
+      <!-- Step 5: Review -->
+      <div class="form-section" data-step="5">
+        <h3>Review Your Registration</h3>
+        <div id="reviewContent"></div>
+        <div class="running-total">
+          <div>Total Due</div>
+          <div class="amount" id="finalTotal">$0.00</div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-back" id="btnBack" onclick="prevStep()" style="visibility:hidden">Back</button>
+        <button class="btn btn-next" id="btnNext" onclick="nextStep()">Next</button>
+      </div>
+    </div>
+    <div id="submitSpinner" class="spinner">Submitting your registration...</div>
+  </div>
+
+<script>
+  // The registration server (Google Apps Script web app). Plain /exec URL: requests
+  // carry no Google cookies, so the multi-account sign-in problem can't occur.
+  var API_URL = 'https://script.google.com/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec';
+  var params = new URLSearchParams(location.search);
+  // Local testing only: ?api=<test deployment URL>
+  if (params.get('api') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) API_URL = params.get('api');
+
+  var formData = null;
+  var currentStep = 0;
+  var totalSteps = 6;
+  var stepNames = ['Email', 'Contact', 'Guests', 'Meals', 'Extras', 'Review'];
+  var guests = [];
+  var sessionToken = '';
+  var SERVER_DOWN = 'Could not reach the registration server. Please check your connection and try again.';
+
+  // POST a JSON request; resolves with the parsed reply. text/plain avoids a CORS
+  // preflight; credentials:'omit' keeps Google sign-in cookies out of it.
+  function api(action, payload) {
+    var body = payload || {};
+    body.action = action;
+    return fetch(API_URL, {
+      method: 'POST', credentials: 'omit', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function(resp) {
+      if (!resp.ok) throw new Error(SERVER_DOWN);
+      return resp.json();
+    }, function() { throw new Error(SERVER_DOWN); });
+  }
+
+  // Fetch the form configuration (one retry, since a cold start can be slow).
+  function fetchFormData(attempt) {
+    return fetch(API_URL + '?action=formData', { credentials: 'omit', redirect: 'follow' })
+      .then(function(resp) { if (!resp.ok) throw new Error(SERVER_DOWN); return resp.json(); })
+      .then(function(d) { if (!d || d.status === 'error' || !d.config) throw new Error((d && d.message) || SERVER_DOWN); return d; })
+      .catch(function(err) { if ((attempt || 0) < 1) return fetchFormData(1); throw err; });
+  }
+
+  // The email step shows at once; the form data loads while the visitor types.
+  var formDataReady = fetchFormData(0).then(function(d) { initForm(d); return d; });
+  formDataReady.catch(function(err) {
+    var st = document.getElementById('emailStatus');
+    st.style.display = 'block';
+    st.innerHTML = '<p style="color:#c00">' + esc(err.message) + '</p>';
+  });
+
+  if (params.get('page') === 'confirm') showPaymentReceived();
+
+  function showPaymentReceived() {
+    document.getElementById('formContent').style.display = 'none';
+    var el = document.getElementById('loadingSpinner');
+    el.className = 'spinner active';
+    el.innerHTML = '<h2 style="color:#27ae60;margin-bottom:12px">✓ Payment Received!</h2>' +
+      '<p style="font-size:16px">Thank you! Your credit card payment has been processed successfully.</p>' +
+      '<p style="margin-top:12px;color:#666">Your registration status will update shortly, and a receipt is on its way from Stripe.</p>';
+  }
+
+  function initForm(data) {
+    formData = data;
+    if (data.config.EventName) document.getElementById('eventName').textContent = data.config.EventName;
+    if (data.config.EventDates) document.getElementById('eventDates').textContent = data.config.EventDates;
+    if (params.get('page') === 'confirm') return;
+    if (!data.isOpen) {
+      document.getElementById('formContent').style.display = 'none';
+      document.getElementById('closedMessage').style.display = 'block';
+      return;
+    }
+    if (data.config.LodgingNote) document.getElementById('desc-lodging').innerHTML = data.config.LodgingNote;
+    if (data.config.DonationNote) document.getElementById('donationNote').textContent = data.config.DonationNote;
+
+    // Apply field labels and descriptions from Fields sheet
+    if (data.fields) {
+      for (var fid in data.fields) {
+        var f = data.fields[fid];
+        var lbl = document.getElementById('lbl-' + fid);
+        var desc = document.getElementById('desc-' + fid);
+        if (lbl && f.label) lbl.textContent = f.label;
+        if (desc && f.description) desc.textContent = f.description;
+      }
+    }
+
+    // Build chapter dropdown
+    if (data.chapters) {
+      var sel = document.getElementById('chapter');
+      for (var i = 0; i < data.chapters.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = data.chapters[i];
+        opt.textContent = data.chapters[i];
+        sel.appendChild(opt);
+      }
+    }
+
+    // Build affiliation checkboxes
+    if (data.affiliations) {
+      var container = document.getElementById('affiliationOptions');
+      for (var j = 0; j < data.affiliations.length; j++) {
+        var a = data.affiliations[j];
+        var id = 'affil-' + j;
+        var isOther = a.toLowerCase() === 'other';
+        container.innerHTML += '<label><input type="checkbox" id="' + id + '" value="' + esc(a) + '"' +
+          (isOther ? ' onchange="document.getElementById(\'affiliationsOther\').style.display=this.checked?\'block\':\'none\'"' : '') +
+          '> ' + esc(a) + '</label>';
+      }
+    }
+
+    var regPricing = data.pricing['Registration'];
+    var rafflePricing = data.pricing['Raffle Tickets'];
+    if (rafflePricing) document.getElementById('rafflePriceHint').textContent = '$' + rafflePricing.price + ' each';
+
+    buildDonationOptions(data.pricing);
+    buildProgressBar();
+    updateTotal();
+
+    // Auto-fill if email passed via URL (e.g. returning from Stripe without paying)
+    var urlEmail = params.get('email') || '';
+    if (urlEmail) {
+      document.getElementById('email').value = urlEmail;
+      emailContinue();
+    }
+  }
+
+  function buildProgressBar() {
+    var bar = document.getElementById('progressBar');
+    bar.innerHTML = '';
+    for (var i = 0; i < totalSteps; i++) {
+      var cls = i === currentStep ? 'active' : (i < currentStep ? 'done' : '');
+      bar.innerHTML += '<div class="step ' + cls + '">' + stepNames[i] + '</div>';
+    }
+  }
+
+  function showStep(step) {
+    var sections = document.querySelectorAll('.form-section');
+    for (var i = 0; i < sections.length; i++) {
+      sections[i].classList.toggle('active', i === step);
+    }
+    currentStep = step;
+    buildProgressBar();
+    document.getElementById('btnBack').style.visibility = step === 0 ? 'hidden' : 'visible';
+    var btnNext = document.getElementById('btnNext');
+    btnNext.style.display = 'inline-block';
+    if (step === totalSteps - 1) {
+      btnNext.textContent = 'Submit Registration';
+      btnNext.className = 'btn btn-submit';
+    } else if (step === 0) {
+      btnNext.textContent = 'Continue';
+      btnNext.className = 'btn btn-next';
+    } else {
+      btnNext.textContent = 'Next';
+      btnNext.className = 'btn btn-next';
+    }
+  }
+
+  function nextStep() {
+    if (currentStep === 0) { emailContinue(); return; }
+    if (currentStep === 1 && !validateContact()) return;
+    if (currentStep === totalSteps - 1) { submitForm(); return; }
+    if (currentStep === 2) buildMealSelections();
+    if (currentStep === 4) buildReview();
+    showStep(currentStep + 1);
+    updateTotal();
+    window.scrollTo(0, 0);
+  }
+
+  function prevStep() {
+    if (currentStep > 0) showStep(currentStep - 1);
+    window.scrollTo(0, 0);
+  }
+
+  function emailContinue() {
+    var email = document.getElementById('email').value.trim();
+    if (!email) { alert('Please enter your email address.'); return; }
+    var statusEl = document.getElementById('emailStatus');
+    statusEl.style.display = 'block';
+    statusEl.innerHTML = '<p style="color:#666">Looking up your registration...</p>';
+    document.getElementById('btnNext').disabled = true;
+
+    formDataReady.then(function() {
+      if (!formData.isOpen) return null;
+      return api('status', { email: email });
+    }).then(function(result) {
+      document.getElementById('btnNext').disabled = false;
+      if (!result) return;
+      if (result.status === 'error') throw new Error(result.message);
+      var config = formData.config || {};
+      if (!result.exists) {
+        statusEl.style.display = 'none';
+        document.getElementById('prefillBanner').style.display = 'block';
+        document.getElementById('prefillBanner').style.background = '#f0f8ff';
+        document.getElementById('prefillBanner').style.borderColor = '#1a5490';
+        document.getElementById('prefillBanner').style.color = '#1a5490';
+        document.getElementById('prefillBanner').textContent = 'No existing registration found. Starting a new one!';
+        showStep(1);
+        window.scrollTo(0, 0);
+      } else if (result.isPaid) {
+        statusEl.innerHTML = '<div style="background:#d4edda;border:1px solid #27ae60;border-radius:4px;padding:16px;margin-top:12px">' +
+          '<h3 style="color:#155724;margin-bottom:8px">✓ You\'re Registered and Paid!</h3>' +
+          '<p>Your full registration details and payment confirmation have been emailed to <strong>' + esc(email) + '</strong>.</p>' +
+          '<p style="margin-top:12px;font-size:13px;color:#555">Need to make changes? Contact ' +
+          (config.ConferenceContact || 'the conference organizer') + '</p></div>';
+        document.getElementById('btnNext').style.display = 'none';
+        document.getElementById('btnBack').style.visibility = 'hidden';
+      } else {
+        statusEl.innerHTML = '<div style="background:#fff3cd;border:1px solid #ffc107;border-radius:4px;padding:16px;margin-top:12px">' +
+          '<h3 style="color:#856404;margin-bottom:8px">Verification Required</h3>' +
+          '<p>A 6-digit verification code has been sent to <strong>' + esc(email) + '</strong>.</p>' +
+          '<p style="font-size:13px;color:#666;margin-top:4px">Check your spam folder if you don\'t see it. Code expires in 10 minutes.</p>' +
+          '<p style="font-size:13px;color:#555;margin-top:4px">Didn\'t get the code? Contact ' + (config.ConferenceContact || 'the conference organizer') + '</p>' +
+          '<div class="form-group" style="margin-top:12px">' +
+          '<input type="text" id="otpCode" placeholder="Enter 6-digit code" maxlength="6" style="font-size:18px;text-align:center;letter-spacing:4px" ' +
+          'onkeypress="if(event.key===\'Enter\'){event.preventDefault();verifyOtp();}">' +
+          '</div>' +
+          '<button class="btn btn-next" onclick="verifyOtp()">Verify</button>' +
+          '<p id="otpError" style="color:#c00;margin-top:8px;display:none"></p></div>';
+        document.getElementById('btnNext').style.display = 'none';
+      }
+    }).catch(function(e) {
+      document.getElementById('btnNext').disabled = false;
+      statusEl.innerHTML = '<p style="color:#c00">' + esc(e.message) + '</p>';
+    });
+  }
+
+  function verifyOtp() {
+    var email = document.getElementById('email').value.trim();
+    var code = document.getElementById('otpCode').value.trim();
+    var errEl = document.getElementById('otpError');
+    if (!code) { errEl.textContent = 'Please enter the code.'; errEl.style.display = 'block'; return; }
+    errEl.style.display = 'none';
+    api('verify', { email: email, code: code }).then(function(r) {
+      if (r.status !== 'ok') {
+        errEl.textContent = r.message;
+        errEl.style.display = 'block';
+        return;
+      }
+      sessionToken = r.token;
+      var reg = r.registration;
+      document.getElementById('emailStatus').style.display = 'none';
+      document.getElementById('btnNext').style.display = 'inline-block';
+      document.getElementById('email').readOnly = true;
+      if (reg) {
+        prefillForm(reg);
+        document.getElementById('prefillBanner').style.display = 'block';
+      }
+      showStep(1);
+      window.scrollTo(0, 0);
+    }).catch(function(e) {
+      errEl.textContent = e.message;
+      errEl.style.display = 'block';
+    });
+  }
+
+  function prefillForm(reg) {
+    if (reg.Name) document.getElementById('name').value = reg.Name;
+    if (reg.Phone) document.getElementById('phone').value = reg.Phone;
+    var ch = document.getElementById('chapter');
+    if (ch && reg.Chapter) ch.value = reg.Chapter;
+    if (reg.OfficeTitle) document.getElementById('officeTitle').value = reg.OfficeTitle;
+    if (reg.Lodging) document.getElementById('lodging').value = reg.Lodging;
+    if (reg.AdditionalDetails) document.getElementById('additionalDetails').value = reg.AdditionalDetails;
+    if (reg.SpecialMealRequests) document.getElementById('specialMealRequests').value = reg.SpecialMealRequests;
+    if (reg.RaffleTickets) document.getElementById('raffleTickets').value = reg.RaffleTickets;
+    if (reg.Affiliations) {
+      var affils = reg.Affiliations.split(',');
+      for (var a = 0; a < affils.length; a++) {
+        var v = affils[a].trim();
+        var cb = document.querySelector('#affiliationOptions input[value="' + v + '"]');
+        if (cb) cb.checked = true;
+      }
+    }
+    if (reg.Donation) {
+      var dd = document.getElementById('donation');
+      if (dd) {
+        dd.value = reg.Donation;
+        if (dd.value !== reg.Donation) { dd.value = 'custom'; document.getElementById('customDonation').style.display = 'block'; document.getElementById('customDonation').value = reg.Donation; }
+      }
+    }
+    if (reg.guests && reg.guests.length > 0) {
+      guests = [];
+      for (var i = 0; i < reg.guests.length; i++) {
+        guests.push({ name: reg.guests[i].name || '', email: reg.guests[i].email || '',
+          affiliations: reg.guests[i].affiliations || '', specialMealRequests: reg.guests[i].specialMealRequests || '', meals: {} });
+      }
+      renderGuests();
+    }
+    if (reg.MealSelections) {
+      try {
+        var meals = typeof reg.MealSelections === 'string' ? JSON.parse(reg.MealSelections) : reg.MealSelections;
+        window._compatriotMeals = meals;
+        window._savedMeals = meals;
+      } catch(me) {}
+    }
+    updateTotal();
+  }
+
+  function validateContact() {
+    var name = document.getElementById('name').value.trim();
+    if (!name) { alert('Please fill in your name.'); return false; }
+    return true;
+  }
+
+  function addGuest() {
+    guests.push({ name: '', email: '', affiliations: '', specialMealRequests: '', meals: {} });
+    renderGuests();
+  }
+
+  function removeGuest(idx) {
+    guests.splice(idx, 1);
+    renderGuests();
+    updateTotal();
+  }
+
+  function renderGuests() {
+    var container = document.getElementById('guestList');
+    container.innerHTML = '';
+    for (var i = 0; i < guests.length; i++) {
+      var g = guests[i];
+      container.innerHTML += '<div class="guest-block">' +
+        '<h4>Guest ' + (i + 1) + '</h4>' +
+        '<button type="button" class="remove-guest" onclick="removeGuest(' + i + ')">Remove</button>' +
+        '<div class="form-group"><label>Guest Name</label>' +
+        '<input type="text" value="' + esc(g.name) + '" onchange="guests[' + i + '].name=this.value"></div>' +
+        '<div class="form-group"><label>Guest Email</label>' +
+        '<input type="email" value="' + esc(g.email) + '" onchange="guests[' + i + '].email=this.value"></div>' +
+        '<div class="form-group"><label>Guest Affiliations</label>' +
+        '<input type="text" value="' + esc(g.affiliations) + '" onchange="guests[' + i + '].affiliations=this.value"></div>' +
+        '<div class="form-group"><label>Dietary Needs / Special Requests</label>' +
+        '<input type="text" value="' + esc(g.specialMealRequests) + '" onchange="guests[' + i + '].specialMealRequests=this.value"></div>' +
+        '</div>';
+    }
+  }
+
+  function buildMealSelections() {
+    var container = document.getElementById('mealSelections');
+    container.innerHTML = '';
+    var saved = window._savedMeals || {};
+    for (var event in formData.meals) {
+      var options = formData.meals[event];
+      var html = '<div class="meal-event"><h4>' + esc(event) + '</h4>';
+      var savedOption = saved[event] ? saved[event].option : '';
+      html += '<div class="meal-person">Compatriot:</div>' + buildMealSelect('compatriot', event, options, savedOption);
+      for (var i = 0; i < guests.length; i++) {
+        html += '<div class="meal-person">' + esc(guests[i].name || 'Guest ' + (i+1)) + ':</div>' +
+          buildMealSelect('guest-' + i, event, options, '');
+      }
+      html += '</div>';
+      container.innerHTML += html;
+    }
+  }
+
+  function buildMealSelect(person, event, options, selectedOption) {
+    var id = 'meal-' + person + '-' + event.replace(/[^a-zA-Z0-9]/g, '_');
+    var html = '<select id="' + id + '" style="margin-bottom:4px" onchange="onMealChange(\'' +
+      person + '\',\'' + esc(event) + '\',this);updateTotal()">';
+    html += '<option value="">No Meal ($0)</option>';
+    for (var i = 0; i < options.length; i++) {
+      var sel = (selectedOption && options[i].option === selectedOption) ? ' selected' : '';
+      html += '<option value="' + options[i].price + '" data-option="' + esc(options[i].option) + '"' + sel + '>' +
+        esc(options[i].option) + ' ($' + options[i].price + ')</option>';
+    }
+    return html + '</select>';
+  }
+
+  function onMealChange(person, event, select) {
+    var price = Number(select.value) || 0;
+    var option = select.options[select.selectedIndex].getAttribute('data-option') || 'No Meal';
+    if (person === 'compatriot') {
+      if (!window._compatriotMeals) window._compatriotMeals = {};
+      window._compatriotMeals[event] = { option: option, price: price };
+    } else {
+      var idx = parseInt(person.split('-')[1]);
+      if (!guests[idx].meals) guests[idx].meals = {};
+      guests[idx].meals[event] = { option: option, price: price };
+    }
+  }
+
+  function buildDonationOptions(pricing) {
+    var container = document.getElementById('donationOptions');
+    var donationKeys = [];
+    for (var key in pricing) {
+      if (key.toLowerCase().indexOf('donation') >= 0) donationKeys.push(key);
+    }
+    if (donationKeys.length === 0) {
+      container.innerHTML = '<p style="color:#c00;font-size:12px">No donation options found. Keys: [' + Object.keys(pricing).join('] [') + ']</p>';
+      return;
+    }
+    var html = '<select id="donation" onchange="updateTotal()"><option value="">No Donation</option>';
+    for (var i = 0; i < donationKeys.length; i++) {
+      var k = donationKeys[i];
+      var label = pricing[k].description || k;
+      html += '<option value="' + k + '">' + label + ' ($' + pricing[k].price + ')</option>';
+    }
+    html += '<option value="custom">Custom Amount...</option></select>';
+    html += '<input type="number" id="customDonation" min="0" placeholder="Enter amount" style="display:none;margin-top:8px" onchange="updateTotal()">';
+    container.innerHTML = html;
+    document.getElementById('donation').addEventListener('change', function() {
+      document.getElementById('customDonation').style.display = this.value === 'custom' ? 'block' : 'none';
+    });
+  }
+
+  function updateTotal() {
+    if (!formData) return;
+    var total = 0, p = formData.pricing;
+    total += (1 + guests.length) * (p['Registration'] ? p['Registration'].price : 15);
+    var cm = window._compatriotMeals || {};
+    for (var e in cm) total += cm[e].price || 0;
+    for (var i = 0; i < guests.length; i++) if (guests[i].meals) for (var ge in guests[i].meals) total += guests[i].meals[ge].price || 0;
+    total += (Number(document.getElementById('raffleTickets').value) || 0) * (p['Raffle Tickets'] ? p['Raffle Tickets'].price : 25);
+    var ds = document.getElementById('donation');
+    if (ds && ds.value === 'custom') total += Number(document.getElementById('customDonation').value) || 0;
+    else if (ds && ds.value && p[ds.value]) total += p[ds.value].price;
+    document.getElementById('runningTotal').textContent = '$' + total.toFixed(2);
+    document.getElementById('finalTotal').textContent = '$' + total.toFixed(2);
+  }
+
+  function getSelectedAffiliations() {
+    var checks = document.querySelectorAll('#affiliationOptions input[type=checkbox]:checked');
+    var vals = []; for (var i = 0; i < checks.length; i++) vals.push(checks[i].value);
+    var other = document.getElementById('affiliationsOther').value.trim();
+    if (other) vals.push(other);
+    return vals.join(', ');
+  }
+
+  function buildReview() {
+    updateTotal();
+    var h = '<div class="review-section"><h4>Contact Information</h4>';
+    h += rr('Email', val('email')) + rr('Name', val('name'));
+    if (val('phone')) h += rr('Phone', val('phone'));
+    h += rr('Chapter', val('chapter'));
+    if (val('officeTitle')) h += rr('Office/Title', val('officeTitle'));
+    var af = getSelectedAffiliations(); if (af) h += rr('Affiliations', af);
+    if (val('lodging')) h += rr('Lodging', val('lodging'));
+    h += rr('Registrants', String(1 + guests.length)) + '</div>';
+    if (guests.length > 0) {
+      h += '<div class="review-section"><h4>Guests</h4>';
+      for (var i = 0; i < guests.length; i++) h += rr('Guest ' + (i+1), guests[i].name + (guests[i].email ? ' (' + guests[i].email + ')' : ''));
+      h += '</div>';
+    }
+    h += '<div class="review-section"><h4>Meals</h4>';
+    var cm = window._compatriotMeals || {}, hc = false;
+    for (var ck in cm) { hc = true; break; }
+    if (hc) {
+      h += '<div class="review-meal-group"><div class="review-person">Compatriot</div>';
+      for (var ev in cm) h += '<div class="review-meal-item">' + esc(ev) + ': ' + esc(cm[ev].option) + ' ($' + cm[ev].price + ')</div>';
+      h += '</div>';
+    }
+    for (var j = 0; j < guests.length; j++) if (guests[j].meals) {
+      h += '<div class="review-meal-group"><div class="review-person">' + esc(guests[j].name || 'Guest '+(j+1)) + '</div>';
+      for (var gv in guests[j].meals) h += '<div class="review-meal-item">' + esc(gv) + ': ' + esc(guests[j].meals[gv].option) + ' ($' + guests[j].meals[gv].price + ')</div>';
+      h += '</div>';
+    }
+    if (val('specialMealRequests')) h += rr('Special Requests', val('specialMealRequests'));
+    h += '</div><div class="review-section"><h4>Extras</h4>';
+    if (Number(val('raffleTickets')) > 0) h += rr('Raffle Tickets', val('raffleTickets'));
+    var d2 = document.getElementById('donation');
+    if (d2 && d2.value) h += rr('Donation', d2.value === 'custom' ? '$' + val('customDonation') : d2.options[d2.selectedIndex].textContent);
+    h += '</div>';
+    document.getElementById('reviewContent').innerHTML = h;
+  }
+
+  function rr(label, value) { return '<div class="review-row"><span class="review-label">' + esc(label) + ':</span> ' + esc(value) + '</div>'; }
+
+  function submitForm() {
+    try {
+    var btn = document.getElementById('btnNext'); btn.disabled = true;
+    document.getElementById('formContent').style.display = 'none';
+    document.getElementById('submitSpinner').className = 'spinner active';
+    var ds = document.getElementById('donation');
+    var donationVal = '';
+    if (ds) donationVal = ds.value === 'custom' ? (val('customDonation') || '') : (ds.value || '');
+    var data = {
+      email: val('email'), phone: (val('phone') || '').replace(/\D/g, ''), name: val('name'),
+      chapter: val('chapter'), officeTitle: val('officeTitle'), affiliations: getSelectedAffiliations(),
+      additionalDetails: val('additionalDetails'), lodging: val('lodging'),
+      registrationCount: 1 + guests.length, specialMealRequests: val('specialMealRequests') || '',
+      raffleTickets: Number(val('raffleTickets')) || 0, donation: donationVal,
+      meals: window._compatriotMeals || {}, guests: guests
+    };
+    api('submit', { data: data, token: sessionToken }).then(function(r) {
+      if (!r) throw new Error('No response');
+      if (r.status === 'error') { alert(r.message); resetBtn(btn); return; }
+      showConfirm(r);
+    }).catch(function(e) { alert(e.message); resetBtn(btn); });
+    } catch(clientErr) { alert('Client error: ' + clientErr.message); }
+  }
+
+  function resetBtn(b) { document.getElementById('formContent').style.display = 'block'; document.getElementById('submitSpinner').className = 'spinner'; b.disabled = false; }
+
+  function showConfirm(r) {
+    document.getElementById('submitSpinner').className = 'spinner';
+    var config = formData.config;
+    var html = '<div class="header"><h1>Registration Confirmed!</h1></div><div style="padding:24px">' +
+      '<div style="background:#f0f8ff;padding:15px;border-left:4px solid #1a5490;margin:20px 0">' +
+      '<strong>Registration ID:</strong> ' + esc(r.registrationId) + '</div>' +
+      '<table style="border-collapse:collapse;margin:20px 0;width:100%;max-width:400px">' +
+      '<tr><td style="padding:10px 20px;background:#b1bde3;border:1px solid #0b2c82"><strong>Check/Zelle Total:</strong></td>' +
+      '<td style="padding:10px 20px;background:#b1bde3;border:1px solid #0b2c82;font-size:18px"><strong>$' + r.total.toFixed(2) + '</strong></td></tr>' +
+      '<tr><td style="padding:10px 20px;background:#f0abbc;border:1px solid #9d1736"><strong>Credit Card Total:</strong></td>' +
+      '<td style="padding:10px 20px;background:#f0abbc;border:1px solid #9d1736;font-size:18px"><strong>$' + r.totalWithFees.toFixed(2) + '</strong><br>' +
+      '<span style="font-size:12px;color:#666">includes $' + r.fees.toFixed(2) + ' fee</span></td></tr></table>' +
+      '<p>A confirmation email with payment instructions has been sent to your email address.</p>' +
+      '<h3 style="margin-top:24px;color:#1a5490">Payment Options</h3>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px">' +
+      '<button onclick="showPaymentInfo(\'check\')" style="flex:1;min-width:140px;padding:14px;background:#1a5490;color:#fff;border:none;border-radius:5px;font-weight:bold;cursor:pointer;font-size:14px">✉️ Mail a Check</button>' +
+      '<button onclick="showPaymentInfo(\'zelle\')" style="flex:1;min-width:140px;padding:14px;background:#6c3a9e;color:#fff;border:none;border-radius:5px;font-weight:bold;cursor:pointer;font-size:14px">💸 Send Zelle</button>' +
+      (r.stripeUrl ? '<a href="' + r.stripeUrl + '" target="_blank" style="flex:1;min-width:140px;padding:14px;background:#27ae60;color:#fff;border:none;border-radius:5px;font-weight:bold;cursor:pointer;font-size:14px;text-decoration:none;text-align:center;display:block">💳 Pay with Card</a>' : '') +
+      '</div>' +
+      '<div id="paymentInfo" style="margin-top:16px;display:none"></div>' +
+      '</div>';
+    document.querySelector('.container').innerHTML = html;
+    window._confirmConfig = config;
+    window._confirmRegId = r.registrationId;
+  }
+
+  function showPaymentInfo(method) {
+    var config = window._confirmConfig || {};
+    var regId = window._confirmRegId || '';
+    var el = document.getElementById('paymentInfo');
+    el.style.display = 'block';
+    if (method === 'check') {
+      el.innerHTML = '<div style="background:#f9f9f9;padding:16px;border-radius:4px">' +
+        '<h4 style="color:#1a5490;margin-bottom:8px">Mail a Check</h4>' +
+        '<p>Make checks payable to: <strong>' + (config.CheckPayableTo || 'Washington SAR') + '</strong></p>' +
+        '<p>Include Registration ID <strong>' + regId + '</strong> in the memo</p>' +
+        '<p style="margin-top:8px">Mail to:<br><strong>' + (config.MailTo || '').replace(/\n/g, '<br>') + '</strong></p></div>';
+    } else {
+      var qrHtml = '';
+      if (config.ZelleQR) {
+        var qrId = config.ZelleQR.match(/[-\w]{25,}/);
+        var qrUrl = qrId ? 'https://lh3.googleusercontent.com/d/' + qrId[0] + '=s400' : config.ZelleQR;
+        qrHtml = '<p style="margin-top:8px"><img src="' + qrUrl + '" style="width:100%"></p>';
+      }
+      el.innerHTML = '<div style="background:#f9f9f9;padding:16px;border-radius:4px">' +
+        '<h4 style="color:#6c3a9e;margin-bottom:8px">Send via Zelle</h4>' +
+        '<p>Send to: <strong>' + (config.PaymentEmail || '') + '</strong></p>' +
+        '<p>Include Registration ID <strong>' + regId + '</strong> in the memo</p>' +
+        qrHtml + '</div>';
+    }
+  }
+
+  function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+  function esc(s) { if (!s) return ''; var d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
+</script>
 </body>
 </html>

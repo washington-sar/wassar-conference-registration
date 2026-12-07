@@ -1,12 +1,8 @@
 /**
  * Code.gs — Main server-side logic for the WSSAR Conference Registration web app.
  *
- * Handles HTTP routing, registration CRUD, and email sending.
+ * Registration CRUD, OTP codes, and email sending. HTTP routing is in Api.js.
  */
-
-function getScriptUrl() {
-  return ScriptApp.getService().getUrl();
-}
 
 function getEmailForRegistration(registrationId) {
   if (!registrationId) return '';
@@ -18,45 +14,7 @@ function getEmailForRegistration(registrationId) {
   return '';
 }
 
-// ── HTTP Handlers ──
-
-function doGet(e) {
-  var page = (e && e.parameter && e.parameter.page) || 'index';
-  var params = e && e.parameter ? e.parameter : {};
-  switch (page) {
-    case 'status':
-      var statusHtml = HtmlService.createHtmlOutputFromFile('Status');
-      var statusEmail = params.email || '';
-      var statusContent = statusHtml.getContent().replace('var _INJECTED_PARAMS_ = "PLACEHOLDER";', 'var _urlEmail="' + statusEmail.replace(/"/g, '') + '";');
-      return HtmlService.createHtmlOutput(statusContent).setTitle('Registration Status')
-        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-    case 'confirm':
-      var confirmHtml = HtmlService.createHtmlOutputFromFile('Confirm');
-      confirmHtml.setTitle('Registration Confirmed');
-      var confirmEmail = params.email || '';
-      var content = confirmHtml.getContent().replace('var _INJECTED_PARAMS_ = "PLACEHOLDER";', 'var _email="' + confirmEmail.replace(/"/g, '') + '";');
-      return HtmlService.createHtmlOutput(content).setTitle('Registration Confirmed')
-        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-    default:
-      var indexHtml = HtmlService.createHtmlOutputFromFile('Index');
-      var indexEmail = params.email || '';
-      var formDataJson = getFormData();
-      var indexContent = indexHtml.getContent().replace('var _INJECTED_PARAMS_ = "PLACEHOLDER";',
-        'var _urlEmail="' + indexEmail.replace(/"/g, '') + '";' +
-        'var _inlineFormData=' + formDataJson + ';');
-      return HtmlService.createHtmlOutput(indexContent).setTitle('Conference Registration')
-        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
-}
-
-function doPost(e) {
-  // Stripe webhook handler
-  if (e && e.postData) {
-    var result = handleStripeWebhook(e.postData.contents);
-    return ContentService.createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
+// HTTP entry points (doGet/doPost) are in Api.js.
 
 // ── Registration CRUD ──
 
@@ -286,18 +244,12 @@ function verifyCode(email, code) {
   }
   var stored = cache.get('otp_' + key);
   if (stored && stored === String(code).trim()) {
-    cache.put('verified_' + key, 'true', 1800);
     cache.remove('otp_' + key);
     cache.remove(attemptsKey);
     return JSON.stringify({ status: 'ok' });
   }
   cache.put(attemptsKey, String(attempts + 1), 600);
   return JSON.stringify({ status: 'error', message: 'Invalid or expired code.' });
-}
-
-function isVerified(email) {
-  var cache = CacheService.getScriptCache();
-  return cache.get('verified_' + email.toLowerCase()) === 'true';
 }
 
 function sendPaidConfirmationEmail(email) {
@@ -368,8 +320,8 @@ function checkRegistrationStatus(email) {
   }
 }
 
+/** Full registration for an email. Only call after verification (see apiVerify_). */
 function lookupRegistration(email) {
-  if (!isVerified(email)) return JSON.stringify({ status: 'error', message: 'Verification required.' });
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Registrations');
   var data = sheet.getDataRange().getValues();
   var headers = data[0];

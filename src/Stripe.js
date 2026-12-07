@@ -21,8 +21,8 @@ function createStripeUrl(stripeAmount, registrationId, email, formData) {
     if (!secretKey) return '';
 
   var config = getAllConfig();
-  var successUrl = getScriptUrl() + '?page=confirm&reg_id=' + registrationId + '&email=' + encodeURIComponent(email);
-  var cancelUrl = getScriptUrl() + '?page=status';
+  var successUrl = getSiteUrl() + '?page=confirm&email=' + encodeURIComponent(email);
+  var cancelUrl = getSiteUrl() + '?email=' + encodeURIComponent(email);
 
   var payload = {
     'payment_method_types[]': 'card',

@@ -2,10 +2,16 @@
 
 Operational notes for anyone (human or AI agent) working on this repo. User-facing overview is in [README.md](README.md).
 
-> **This repository is public.** Never commit secrets (Stripe keys, OAuth tokens, `~/.clasprc.json` contents). Secrets live in Apps Script **Script Properties**, never in the repo and never on the sheet's Config tab (every Config row is copied into the public page source).
+> **This repository is public.** Never commit secrets (Stripe keys, OAuth tokens, `~/.clasprc.json` contents). Secrets live in Apps Script **Script Properties**, never in the repo and never on the sheet's Config tab (every Config row is public through the `formData` API).
 
 ## What This Is
-A Google Apps Script web app replacing the old Google Form-based registration for the Washington SAR annual conference. Built for the `washingtonsar.org` Google Workspace.
+A conference registration system replacing the old Google Form-based registration for the Washington SAR annual conference. Built for the `washingtonsar.org` Google Workspace.
+
+- **The form** is a static page on GitHub Pages (`docs/index.html`, served at https://registration.wassarccc.org).
+- **The server** is a Google Apps Script web app bound to the Google Sheet. It serves JSON only: form config, registration lookup/save, email codes, Stripe links and the Stripe webhook.
+- **The data and settings** live in the Sheet.
+
+The browser talks to Apps Script with `fetch(..., {credentials: 'omit'})`, so no Google sign-in cookies are ever sent. See [Why the form isn't served by Google](#why-the-form-isnt-served-by-google).
 
 ## Component Inventory
 Everything the system depends on. If the current maintainer can't continue, a successor needs access to each of these. Most are already shared through the organization's accounts.
@@ -13,31 +19,31 @@ Everything the system depends on. If the current maintainer can't continue, a su
 | Component | Where it lives | What it does | If it breaks / lapses | Who has access |
 |-----------|----------------|--------------|-----------------------|----------------|
 | Google Sheet "WSSAR Conference Registration" | washingtonsar.org Google Drive | All config (Config, Meals, Pricing…) and all data (Registrations, Guests, Payments) | Site can't load or save | _fill in_ |
-| Apps Script project | Bound to the Sheet (Extensions → Apps Script) | The web app itself; also sends confirmation/OTP emails | Site down | _fill in_ |
+| Apps Script project | Bound to the Sheet (Extensions → Apps Script) | The server/API; also sends confirmation/OTP emails | Form loads but can't load options or save | _fill in_ |
 | registration@washingtonsar.org | Google Workspace account | Owns and deploys the script; emails are sent from it | Deploys and emails fail | _fill in_ |
 | GCP project `509283132994` | console.cloud.google.com | OAuth consent screen (lets non-Workspace users open the site); hosts the webhook relay | Outside users blocked; card payments stop auto-marking paid | _fill in_ |
 | GCP billing account | Linked to the GCP project | Keeps the Cloud Function running (~$0/mo) | **Webhooks fail silently** (happened Nov–Dec 2026) | _fill in_ |
 | Cloud Function `stripeWebhookProxy` | GCP project above; source in `cloud-function/` | Relays Stripe webhooks to Apps Script | Card payments stop auto-marking paid (can still record by hand) | (same as GCP) |
 | Stripe account (the one *without* "[Donorbox]") | dashboard.stripe.com | Card payments, receipts, webhooks; keys stored in Script Properties | Card payments fail; check/Zelle still work | _fill in_ |
-| GitHub repo + Pages | github.com/washington-sar | Source code; temporary iframe wrapper (`docs/`) | Code history only; site still runs from Apps Script | washington-sar org admins |
-| Cloudflare DNS for wassarccc.org | Cloudflare | CNAME for the temporary `registration.wassarccc.org` | Temporary URL stops resolving | _fill in_ |
-| Final host page on washingtonsar.org | TBD (webmaster) | Embeds the iframe for the public | Public link breaks; direct Apps Script URL still works | webmaster |
+| GitHub repo + Pages | github.com/washington-sar | Source code, and **hosts the registration form** (`docs/` on `master`) | **Site down** | washington-sar org admins |
+| Cloudflare DNS for wassarccc.org | Cloudflare | CNAME `registration.wassarccc.org` → GitHub Pages | Site URL stops resolving (`washington-sar.github.io/wassar-conference-registration/` still works) | _fill in_ |
+| Link/embed on washingtonsar.org | TBD (webmaster) | Points the public at the form | Public link breaks | webmaster |
 | clasp CLI login | Maintainer's computer (`~/.clasprc.json`) | Pushing code changes from git | Only needed for code changes; sheet edits don't need it | each maintainer logs in themselves |
 
 **Routine maintenance needs only the Sheet** (edit tabs → Registration Admin → Update Website from Sheet; record check/Zelle payments via Record Payment). Code changes need the repo + clasp. The others only matter when something breaks or a renewal or billing issue comes up.
 
 ## Repository
-- **GitHub**: https://github.com/washington-sar/wassar-conference-registration (public — required for free GitHub Pages; see [Iframe wrapper](#iframe-wrapper--custom-domain))
+- **GitHub**: https://github.com/washington-sar/wassar-conference-registration (public — required for free GitHub Pages; see [Website Hosting](#website-hosting))
 - **Local clone**: `~/git/wassar-conference-registration`
-- **Source files**: `src/` (`.js` and `.html` — the Apps Script editor shows `.gs`, but clasp uses `.js`)
+- **Server source**: `src/` (`.js`; the Apps Script editor shows `.gs`, but clasp uses `.js`)
+- **Form source**: `docs/index.html` (published by GitHub Pages on every push to `master`)
 
 ## Google Apps Script Project
 - **Script ID**: `1s60il3Bss9w6E-dz3Ynv5fHcup_M2lSSLpMiZ1MOQzYbP-VWvI9hGj5p`
 - **Deployment ID**: `AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x`
-- **User-facing URL** (use this in iframes and links):
-  `https://script.google.com/a/washingtonsar.org/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec`
-- **Plain URL** (fine for server-to-server, e.g. the webhook relay):
+- **API URL** (used by `docs/index.html` as `API_URL` and by the webhook relay):
   `https://script.google.com/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec`
+  Opening it in a browser just shows "registration has moved to …". It is not a page for people.
 - **Bound to**: "WSSAR Conference Registration" Google Sheet in the washingtonsar.org workspace
 - **Owner / deploys as**: registration@washingtonsar.org (`executeAs: USER_DEPLOYING`, `access: ANYONE_ANONYMOUS`)
 - **GCP project**: `509283132994` (wassar-conference-registration). Required for external (non-Workspace) access; OAuth consent screen is External + Published. Also hosts the webhook relay — see [Google Cloud](#google-cloud-project--billing).
@@ -49,7 +55,10 @@ npx clasp push --force
 npx clasp deploy -i AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x -d "vN - description"
 ```
 - `.clasp.json` is in `src/` (not repo root) and is gitignored. Always use `--force` on push.
-- Always pass `-i <DEPLOYMENT_ID>`; without it clasp creates a *new* deployment with a new URL, breaking the iframe and webhook relay.
+- Always pass `-i <DEPLOYMENT_ID>`; without it clasp creates a *new* deployment with a new URL, which the form and webhook relay don't know about.
+- `clasp push` alone changes only HEAD: the Sheet's Registration Admin menu runs it at once, and the public API doesn't change until `clasp deploy`.
+- Changes to `docs/index.html` go live when pushed to GitHub `master` (Pages rebuilds in about a minute).
+- **Testing server changes before going live:** `npx clasp deploy -d "test"` (no `-i`) creates a separate test deployment. Serve the form locally (`cd docs && python3 -m http.server 8000`) and open `http://localhost:8000/?api=<test deployment exec URL>`. The `api=` override works only on localhost. The test deployment writes to the same Sheet and Stripe mode, so delete test rows afterwards, then remove the test deployment in Deploy → Manage deployments.
 - After deploying, confirm the version in **Deploy → Manage deployments** in the Apps Script editor.
 - Tag the version in the commit message, e.g. `... (v65)`.
 
@@ -73,35 +82,33 @@ About these values:
 ## Source Files
 | File | Purpose |
 |------|---------|
-| `src/Code.js` | HTTP routing (doGet/doPost), registration CRUD, OTP, email sending |
+| `docs/index.html` | **The registration form** (email-first flow, multi-step form, payment options, post-Stripe "Payment Received" view via `?page=confirm`). Static page; calls the API with `fetch`. Conference logo embedded as base64 JPEG. |
+| `docs/CNAME` | Custom domain for GitHub Pages |
+| `src/Api.js` | `doGet`/`doPost`: JSON API for the form (`formData`, `status`, `verify`, `submit`) and Stripe webhook routing. `getSiteUrl()`. |
+| `src/Code.js` | Registration CRUD, OTP codes, confirmation emails |
 | `src/Config.js` | Sheet readers (getAllConfig, getMealOptions, getPricing, getFields, etc.) |
-| `src/Stripe.js` | Stripe Checkout Sessions API, webhook handler (verifies against Stripe API), fee calculation |
+| `src/Stripe.js` | Stripe Checkout Sessions API, webhook handler (verifies against Stripe API, ignores duplicate deliveries), fee calculation |
 | `src/RegenerateFormData.js` | **Run `regenerateFormData()` after any sheet changes.** Compiles sheet data into Script Properties for fast page loads. |
 | `src/Admin.js` | Spreadsheet menu "Registration Admin": "Record Payment" sidebar for manual payments; "Update Website from Sheet" runs `regenerateFormData()` |
 | `src/Bootstrap.js` | ⚠️ ONE-TIME setup. Creates all sheet tabs with sample data. **Will overwrite existing data.** |
-| `src/Index.html` | The registration form (email-first flow). Conference logo is embedded as base64 JPEG (no external image dependency). |
-| `src/Status.html` | Status lookup page (direct URL access, `?page=status`) |
-| `src/Confirm.html` | Post-Stripe-payment "Payment Received" page (`?page=confirm`) |
-| `cloud-function/index.js` | `stripeWebhookProxy` — GCP Cloud Function relaying Stripe webhooks to Apps Script |
-| `docs/index.html`, `docs/CNAME` | GitHub Pages iframe wrapper for the temporary custom domain |
+| `cloud-function/index.js` | `stripeWebhookProxy`: GCP Cloud Function relaying Stripe webhooks to Apps Script |
 
-## Iframe Wrapper & Custom Domain
-**Current (temporary):** `https://registration.wassarccc.org`
-- GitHub Pages serves `docs/index.html` from `master`. It's just a full-viewport `<iframe>` pointing at the user-facing (`/a/washingtonsar.org/`) Apps Script URL, with `allow="payment"`.
-- DNS: Cloudflare CNAME `registration` → `washington-sar.github.io`, **DNS only (grey cloud)** — Cloudflare proxying interferes with GitHub Pages' HTTPS certificate.
-- This exists only for convenience until the conference page is on the main washingtonsar.org site. **Final location is pending a response from the webmaster.** After it's embedded there, delete `docs/`, disable GitHub Pages, remove the CNAME record, and consider making the repo private again.
+## Website Hosting
+**Current:** `https://registration.wassarccc.org` serves `docs/index.html` from GitHub Pages (`master` branch, `/docs` folder).
+- DNS: Cloudflare CNAME `registration` → `washington-sar.github.io`, **DNS only (grey cloud)**. Cloudflare proxying interferes with GitHub Pages' HTTPS certificate.
+- The page's address is also set in the Sheet's Config tab as `SiteUrl` (default `https://registration.wassarccc.org/`). Stripe sends users back to it after paying (`?page=confirm`) or cancelling (`?email=`). **If the site moves, update `SiteUrl`**. No code change is needed.
+- **Final location is pending the webmaster.** Options: link to the page; embed it with `<iframe src="https://registration.wassarccc.org/" allow="payment" style="width:100%;height:100vh;border:none"></iframe>`; or copy `docs/index.html` onto that site. Any of these works, because none of them load a page from Google. If the address changes, update `SiteUrl` and the CNAME.
+- The repo must stay public for free GitHub Pages. It contains no secrets.
 
-**How embedding works / lessons learned:**
-- Every `doGet` response sets `XFrameOptionsMode.ALLOWALL`; without it Apps Script refuses to be framed. Any new page served from `doGet` must do the same.
-- Apps Script itself renders inside a nested sandbox iframe (`googleusercontent.com`), so to navigate the whole page, scripts use `window.open(url, '_top')`, not `location.href`.
-- **Stripe Checkout cannot be framed.** The "Pay with Card" button opens Checkout in a new tab (`target="_blank"`). Stripe's success/cancel URLs return to the Apps Script URL directly (`ScriptApp.getService().getUrl()`), not to the wrapper page. That's expected.
-- **Multi-account Google login:** users signed into several Google accounts got an error page. Redirecting instead of using an iframe didn't help (tried and reverted). The fix is the `/a/washingtonsar.org/` URL form. Use it for every user-facing link and iframe.
-- To embed on the main site (any host), the same snippet works:
-  ```html
-  <iframe src="https://script.google.com/a/washingtonsar.org/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec"
-          allow="payment" style="width:100%;height:100vh;border:none"></iframe>
-  ```
-  Expect a 2–4s cold start inside the frame on first load.
+### Why the form isn't served by Google
+Until v67 the form was an Apps Script HtmlService page shown in an iframe. When a browser loads a page from `script.google.com`, it sends its Google sign-in cookies, and Google tries to pick an account. With several accounts signed in, some browsers got "Sorry, unable to open the file at this time". This happened consistently in **Edge**, even with the `/a/washingtonsar.org/` URL form, which Google now redirects to the plain URL anyway. Redirects, iframes and `authuser=` didn't help. Moving the page off Google and calling the API with `credentials: 'omit'` removes Google sign-in from the picture entirely: every visitor is anonymous, like a private window.
+
+This also means **no public page has `google.script.run`**. Any HtmlService page served by `doGet` would let anyone call the script's public functions (e.g. `recordManualPayment`) from the browser console. Don't add HtmlService pages to `doGet`. The Admin sidebar is fine, because only Sheet editors can open it.
+
+**API notes:**
+- The form sends POST bodies as `text/plain` JSON. That keeps the browser from sending a CORS preflight, which Apps Script can't answer.
+- Apps Script replies through a 302 to `script.googleusercontent.com`. `fetch` follows it, and the replies allow any origin.
+- Expect a 2–4s cold start on the first API call. The email step shows immediately and form data loads in the background.
 
 ## Google Cloud Project & Billing
 - Project `509283132994` (wassar-conference-registration) hosts the Cloud Function `stripeWebhookProxy` (source in `cloud-function/`; redeploy via the GCP console's Cloud Functions editor, as gcloud isn't installed locally).
@@ -120,24 +127,25 @@ About these values:
 
 ## Key Gotchas
 1. **Serialization**: `google.script.run` silently returns `null` for complex objects. `JSON.stringify()` on server, `JSON.parse()` on client.
-2. **HTML sanitizer**: Apps Script strips JS comments (`/* */`) from `<script>` blocks. Use real variable assignments as injection placeholders.
-3. **Template engine**: `createTemplateFromFile().evaluate()` is slow and can hang. Use `createHtmlOutputFromFile().getContent()` + string replace.
-4. **Inlined form data**: config is injected into the HTML at serve time. Sheet edits don't appear until "Update Website from Sheet" / `regenerateFormData()` runs.
+2. **Sidebar HTML** (Admin.js): Apps Script strips JS comments (`/* */`) from `<script>` blocks, and `createTemplateFromFile().evaluate()` is slow and can hang. Build HTML as strings and inline data on the server instead of loading it with `google.script.run`, which fails silently for users signed into several Google accounts.
+3. **Compiled form data**: the `formData` API returns a precompiled copy of the config tabs. Sheet edits don't appear until "Update Website from Sheet" / `regenerateFormData()` runs.
+4. **Duplicate webhooks**: Stripe resends events when the reply is slow (e.g. Apps Script cold start). `handleStripeWebhook` skips any transaction already on the Payments tab. Keep that check if you touch it.
 5. **"Unpaid" contains "paid"**: status checks must exclude "unpaid" when matching "paid".
 6. **clasp auth expires** periodically. See [clasp login](#clasp-login).
 7. **Silent failures**: Stripe and email errors are caught so registration still succeeds. Check the Apps Script Executions log when something "didn't happen".
 
 ## Architecture & Performance
-- `regenerateFormData()` reads all config sheets once and stores JSON in Script Properties (`FORM_DATA`); `doGet` injects it directly into the HTML (no second round-trip).
-- Cold start ~2–4s (Apps Script spin-up, unavoidable). After that the form renders instantly.
+- `regenerateFormData()` reads all config sheets once and stores JSON in Script Properties (`FORM_DATA`). `GET ?action=formData` returns it without touching the sheets.
+- The form page itself loads instantly from GitHub Pages. The first API call pays the Apps Script cold start (~2–4s), and the page starts that call on load, while the visitor types their email.
 - `lookupRegistration()` reads the Registrations sheet per call (~1–2s); fine for ~70 registrations.
 
-## Email OTP (implemented v63)
+## Email OTP
 Protects personal/medical/payment details from anyone who merely knows a registrant's email.
 - **No registration** → straight to new form.
 - **Paid** → on screen only "you're registered, contact X"; full details + tax receipt are emailed.
-- **Unpaid** → 6-digit code emailed (CacheService, 10-min TTL, 5 attempts), then view/edit. Verified session lasts 30 min.
-- Functions: `checkRegistrationStatus`, `sendVerificationCode`, `verifyCode`, `isVerified` (gates `lookupRegistration`), `sendPaidConfirmationEmail`.
+- **Unpaid** → 6-digit code emailed (CacheService, 10-min TTL, 5 attempts). A correct code returns a random **session token** (30 min) plus the registration. Saving changes to an existing registration requires that token, and paid registrations can't be changed through the form.
+- Emails to the same address are limited to one per 60s per kind, so the API can't be used to flood an inbox.
+- Server: `apiStatus_`, `apiVerify_`, `apiSubmit_` (Api.js) on top of `checkRegistrationStatus`, `sendVerificationCode`, `verifyCode`, `lookupRegistration`, `sendPaidConfirmationEmail` (Code.js).
 
 ## Google Sheet Tabs
 | Tab | Purpose |
@@ -152,7 +160,7 @@ Protects personal/medical/payment details from anyone who merely knows a registr
 | Guests | One row per guest, linked by RegistrationID |
 | Payments | Payment records (auto from Stripe webhook, manual via Admin sidebar) |
 
-**Config keys**: `EventName`, `EventDates`, `RegistrationPrefix`, `RegistrationCutoff`, `StripeTestMode`, `PaymentEmail`, `CheckPayableTo`, `MailTo`, `ConferenceContact`, `PaymentContact`, `DonationNote`, `LodgingNote`, `ZelleQR`
+**Config keys**: `EventName`, `EventDates`, `RegistrationPrefix`, `RegistrationCutoff`, `StripeTestMode`, `PaymentEmail`, `CheckPayableTo`, `MailTo`, `ConferenceContact`, `PaymentContact`, `DonationNote`, `LodgingNote`, `ZelleQR`, `SiteUrl` (optional; public address of the form)
 
 **Script Properties**: `STRIPE_TEST_KEY`, `STRIPE_SECRET_KEY`, `FORM_DATA` (auto-generated)
 
@@ -162,9 +170,8 @@ Protects personal/medical/payment details from anyone who merely knows a registr
 3. Registration Admin → **Update Website from Sheet**.
 4. Confirm `StripeTestMode` is what you intend; test end-to-end with a real card and refund.
 5. Confirm GCP billing is active and the webhook delivers (Stripe Dashboard → Webhooks).
-6. Swap the logo in `Index.html` if the conference logo changed; push and deploy with `-i`.
+6. Swap the logo in `docs/index.html` if the conference logo changed; commit and push to GitHub.
 
 ## Open TODOs
-1. **Final hosting location** — waiting on webmaster. Then retire `docs/` + wassarccc.org (see above).
+1. **Final hosting location**: waiting on the webmaster. See [Website Hosting](#website-hosting) for the options; update `SiteUrl` if the address changes.
 2. **Running total on Meals step** — currently only on Extras/Review.
-3. **Optional: migrate hosting** (Firebase/Cloudflare/Vercel) to eliminate cold start; adds deployment complexity.
