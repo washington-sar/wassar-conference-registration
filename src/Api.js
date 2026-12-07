@@ -138,12 +138,112 @@ function sessionEmail_(token) {
   return CacheService.getScriptCache().get('session_' + token) || '';
 }
 
+var MAX_GUESTS = 20;
+var MAX_REGISTRATION_COUNT = 10;
+var MAX_RAFFLE_TICKETS = 1000;
+var MAX_DONATION = 100000;
+
+/**
+ * Re-price every meal entry from the Meals tab and clamp the numeric fields.
+ *
+ * The browser posts {option, price} per event, and both calculateTotal() and
+ * buildLineItems() read that price. Trusting it let a crafted POST register for
+ * $0 — or less, since Number() happily returns a negative. Prices are
+ * authoritative only on the Meals tab, so re-price here, at the trust boundary,
+ * before anything downstream reads the data.
+ *
+ * Deliberately NOT done inside buildLineItems(): lookupRegistration() builds a
+ * synthetic meals entry priced from the stored TotalDue column, which has no
+ * matching Meals row and must keep its server-computed price.
+ *
+ * Returns '' when the data is clean, else a message to show the registrant.
+ */
+function sanitizeSubmission_(data) {
+  var mealOptions;
+  try {
+    mealOptions = getMealOptions();
+  } catch (e) {
+    Logger.log('Meal price load failed: ' + e.message);
+    return 'Could not load meal prices. Please try again in a moment.';
+  }
+
+  // Replace each entry's price with the sheet's figure for that (event, option).
+  function reprice(meals) {
+    for (var event in meals) {
+      var entry = meals[event];
+      if (!entry || typeof entry !== 'object') { delete meals[event]; continue; }
+      var choice = String(entry.option || '').trim();
+      if (!choice || choice === 'No Meal') { entry.option = 'No Meal'; entry.price = 0; continue; }
+      var opts = mealOptions[event] || [];
+      var found = null;
+      for (var i = 0; i < opts.length; i++) {
+        if (String(opts[i].option).trim() === choice) { found = opts[i]; break; }
+      }
+      // Fail closed: an unknown option means stale form data or a tampered
+      // payload. Either way, don't silently price it at $0.
+      if (!found) return choice + '" for "' + event;
+      entry.option = String(found.option);
+      entry.price = Number(found.price) || 0;
+    }
+    return '';
+  }
+
+  var stale = '';
+  if (data.meals && typeof data.meals === 'object') stale = reprice(data.meals);
+  else data.meals = {};
+
+  if (!stale) {
+    if (!Array.isArray(data.guests)) data.guests = [];
+    if (data.guests.length > MAX_GUESTS) return 'Please contact the conference organizer to register more than ' + MAX_GUESTS + ' guests.';
+    for (var g = 0; g < data.guests.length && !stale; g++) {
+      var guest = data.guests[g];
+      if (!guest || typeof guest !== 'object') { data.guests.splice(g--, 1); continue; }
+      if (guest.meals && typeof guest.meals === 'object') stale = reprice(guest.meals);
+      else guest.meals = {};
+    }
+  }
+  if (stale) {
+    return 'The meal choice "' + stale + '" is no longer offered. ' +
+      'Please reload the page and choose again.';
+  }
+
+  // Counts and the free-form donation are multiplied by sheet prices or added
+  // outright, so a negative value here would subtract from the total.
+  var regCount = Math.floor(Number(data.registrationCount));
+  data.registrationCount = (regCount >= 1 && regCount <= MAX_REGISTRATION_COUNT) ? regCount : 1;
+
+  var raffle = Math.floor(Number(data.raffleTickets));
+  data.raffleTickets = (raffle >= 0 && raffle <= MAX_RAFFLE_TICKETS) ? raffle : 0;
+
+  // A donation is either a named Pricing tier (priced from the Pricing tab) or a
+  // free-form dollar amount. Check the tier list first: anything else is coerced
+  // to a clamped positive number, so "-50.00" can't subtract from the total.
+  var donation = String(data.donation === null || data.donation === undefined ? '' : data.donation).trim();
+  if (!donation) {
+    data.donation = '';
+  } else {
+    var tiers = {};
+    try { tiers = getPricing(); } catch (e) {}
+    if (tiers[donation]) {
+      data.donation = donation;
+    } else {
+      var amount = Number(donation);
+      data.donation = (isFinite(amount) && amount > 0) ? Math.min(amount, MAX_DONATION) : '';
+    }
+  }
+
+  return '';
+}
+
 function apiSubmit_(data, token) {
   if (!data || typeof data !== 'object') return { status: 'error', message: 'Missing registration data.' };
   var email = normalizeEmail_(data.email);
   if (!email) return { status: 'error', message: 'Please enter a valid email address.' };
   if (!String(data.name || '').trim()) return { status: 'error', message: 'Please fill in your name.' };
   data.email = email;
+
+  var priceError = sanitizeSubmission_(data);
+  if (priceError) return { status: 'error', message: priceError };
 
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);

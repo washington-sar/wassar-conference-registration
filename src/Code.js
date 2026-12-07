@@ -62,7 +62,14 @@ function submitRegistration(formData) {
       Logger.log('Stripe URL error: ' + stripeErr.message);
     }
     try {
-      sendConfirmationEmail(formData, registrationId, total, stripe, stripeUrl);
+      // Rate-limited like the OTP and paid emails: submit() accepts any address
+      // without verification, so an unguarded send here is an open relay to
+      // arbitrary inboxes and a way to burn the daily mail quota.
+      if (claimSendSlot_('confirm', formData.email)) {
+        sendConfirmationEmail(formData, registrationId, total, stripe, stripeUrl);
+      } else {
+        Logger.log('Confirmation email suppressed (resend guard): ' + formData.email);
+      }
     } catch (emailErr) {
       Logger.log('Email error: ' + emailErr.message);
     }
@@ -219,8 +226,19 @@ function calculateTotal(formData) {
 
 // ── OTP Verification ──
 
+/**
+ * A 6-digit code from Utilities.getUuid() (a v4 UUID, SecureRandom-backed)
+ * rather than Math.random(), whose V8 state is recoverable from prior output.
+ * The first 8 hex digits of a v4 UUID are all random; modulo bias over 900000
+ * is about 0.004%.
+ */
+function generateOtpCode_() {
+  var hex = Utilities.getUuid().replace(/[^0-9a-f]/gi, '').slice(0, 8);
+  return String(100000 + (parseInt(hex, 16) % 900000));
+}
+
 function sendVerificationCode(email) {
-  var code = String(Math.floor(100000 + Math.random() * 900000));
+  var code = generateOtpCode_();
   var cache = CacheService.getScriptCache();
   cache.put('otp_' + email.toLowerCase(), code, 600);
   var config = getAllConfig();

@@ -58,7 +58,7 @@ npx clasp deploy -i AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-T
 - Always pass `-i <DEPLOYMENT_ID>`; without it clasp creates a *new* deployment with a new URL, which the form and webhook relay don't know about.
 - `clasp push` alone changes only HEAD: the Sheet's Registration Admin menu runs it at once, and the public API doesn't change until `clasp deploy`.
 - Changes to `docs/index.html` go live when pushed to GitHub `master` (Pages rebuilds in about a minute).
-- **Testing server changes before going live:** `npx clasp deploy -d "test"` (no `-i`) creates a separate test deployment. Serve the form locally (`cd docs && python3 -m http.server 8000`) and open `http://localhost:8000/?api=<test deployment exec URL>`. The `api=` override works only on localhost. The test deployment writes to the same Sheet and Stripe mode, so delete test rows afterwards, then remove the test deployment in Deploy → Manage deployments.
+- **Testing server changes before going live:** `npx clasp deploy -d "test"` (no `-i`) creates a separate test deployment. Serve the form locally (`cd docs && python3 -m http.server 8000 --bind 127.0.0.1`) and open `http://localhost:8000/?api=<test deployment exec URL>`. (`--bind 127.0.0.1` keeps the dev server off the local network; `http.server` otherwise listens on every interface.) The `api=` override works only on localhost. The test deployment writes to the same Sheet and Stripe mode, so delete test rows afterwards, then remove the test deployment in Deploy → Manage deployments.
 - After deploying, confirm the version in **Deploy → Manage deployments** in the Apps Script editor.
 - Tag the version in the commit message, e.g. `... (v65)`.
 
@@ -133,6 +133,21 @@ This also means **no public page has `google.script.run`**. Any HtmlService page
 5. **"Unpaid" contains "paid"**: status checks must exclude "unpaid" when matching "paid".
 6. **clasp auth expires** periodically. See [clasp login](#clasp-login).
 7. **Silent failures**: Stripe and email errors are caught so registration still succeeds. Check the Apps Script Executions log when something "didn't happen".
+8. **Never trust a price from the browser.** The form posts `{option, price}` per meal, and `calculateTotal()` / `buildLineItems()` read that `price` directly. `sanitizeSubmission_()` (Api.js) re-prices every entry from the Meals tab and clamps the counts and donation *before* `submitRegistration()` sees the data — that is the trust boundary. Don't move the re-pricing down into `buildLineItems()`: `lookupRegistration()` passes a synthetic `{'Meals': {option: '', price: <remainder of TotalDue>}}` entry that has no Meals row and must keep its server-computed price. Any new write path must call `sanitizeSubmission_()` itself.
+
+## API Trust Boundary
+Everything reachable without the OTP token, and what guards it:
+
+| Entry point | Who can call it | Guard |
+|---|---|---|
+| `GET ?action=formData` | anyone | public config only, no PII |
+| `POST status` | anyone | reveals only `exists`/`isPaid`; emails only to already-registered addresses, 1/60s each |
+| `POST verify` | anyone | 6-digit code, 10-min TTL, 5 attempts, then the code is burned |
+| `POST submit` (new email) | anyone | **no verification by design** — anyone can create a registration; prices are server-side, mail is rate-limited, cutoff enforced |
+| `POST submit` (existing email) | token holder | `sessionEmail_(token) === email`; paid registrations rejected |
+| `POST` with no `action` | anyone | treated as a Stripe event; re-fetched from the Stripe API, so forged events are rejected |
+
+No public HtmlService page means anonymous callers have **no `google.script.run`** and cannot reach `recordManualPayment()` or any other server function. Don't add one to `doGet`.
 
 ## Architecture & Performance
 - `regenerateFormData()` reads all config sheets once and stores JSON in Script Properties (`FORM_DATA`). `GET ?action=formData` returns it without touching the sheets.
