@@ -30,7 +30,11 @@ function refreshWebsiteData() {
 }
 
 function showPaymentSidebar() {
-  var html = HtmlService.createHtmlOutput(getPaymentSidebarHtml())
+  // The registration list is built into the page here, on the server. Loading it
+  // with google.script.run from the sidebar hung on "Loading..." (that call fails
+  // silently, e.g. when the browser is signed into several Google accounts).
+  var regsJson = getUnpaidRegistrations().replace(/</g, '\\u003c');
+  var html = HtmlService.createHtmlOutput(getPaymentSidebarHtml(regsJson))
     .setTitle('Record Payment')
     .setWidth(300);
   SpreadsheetApp.getUi().showSidebar(html);
@@ -55,7 +59,7 @@ function getUnpaidRegistrations() {
   return JSON.stringify(results);
 }
 
-function getPaymentSidebarHtml() {
+function getPaymentSidebarHtml(regsJson) {
   return '<!DOCTYPE html><html><head><style>' +
     'body{font-family:Arial,sans-serif;padding:12px;font-size:13px}' +
     'select,input{width:100%;padding:8px;margin:4px 0 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;box-sizing:border-box}' +
@@ -78,13 +82,14 @@ function getPaymentSidebarHtml() {
     '<button id="btn" onclick="record()">Record Payment</button>' +
     '<div id="result"></div>' +
     '<script>' +
-    'google.script.run.withSuccessHandler(function(raw){' +
-    '  var regs=JSON.parse(raw);var sel=document.getElementById("regId");' +
-    '  sel.innerHTML="<option value=\\"\\">Select registration...</option>";' +
-    '  for(var i=0;i<regs.length;i++){' +
-    '    sel.innerHTML+="<option value=\\""+regs[i].id+"\\" data-total=\\""+regs[i].total+"\\">"+regs[i].id+" - "+regs[i].name+"</option>";' +
-    '  }' +
-    '}).getUnpaidRegistrations();' +
+    'var regs=' + regsJson + ';' +
+    '(function(){var sel=document.getElementById("regId");sel.innerHTML="";' +
+    '  var first=document.createElement("option");first.value="";' +
+    '  first.textContent=regs.length?"Select registration...":"No unpaid registrations";sel.appendChild(first);' +
+    '  for(var i=0;i<regs.length;i++){var o=document.createElement("option");' +
+    '    o.value=regs[i].id;o.setAttribute("data-total",regs[i].total);' +
+    '    o.textContent=regs[i].id+" - "+regs[i].name;sel.appendChild(o);}' +
+    '})();' +
     'document.getElementById("regId").onchange=function(){' +
     '  var opt=this.options[this.selectedIndex];' +
     '  var total=opt.getAttribute("data-total")||"";' +
@@ -103,7 +108,9 @@ function getPaymentSidebarHtml() {
     '    document.getElementById("btn").disabled=false;' +
     '    document.getElementById("regId").querySelector("option[value=\\""+id+"\\"]").remove();' +
     '  }).withFailureHandler(function(e){' +
-    '    document.getElementById("result").innerHTML="<div class=\\"error\\">Error: "+e.message+"</div>";' +
+    '    var d=document.createElement("div");d.className="error";' +
+    '    d.textContent="Error: "+(e&&e.message?e.message:e)+" (If you are signed into several Google accounts, try a window signed into only the account that owns this sheet.)";' +
+    '    var r=document.getElementById("result");r.innerHTML="";r.appendChild(d);' +
     '    document.getElementById("btn").disabled=false;' +
     '  }).recordManualPayment(id,method,amount,notes);' +
     '}' +

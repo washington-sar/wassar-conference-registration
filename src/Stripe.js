@@ -199,24 +199,54 @@ function handleStripeWebhook(postData) {
       paymentLabel = (card.brand || 'Card').charAt(0).toUpperCase() + (card.brand || '').slice(1) + ' ' + card.last4;
     }
 
-    // Record payment
-    var paymentSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Payments');
-    paymentSheet.appendRow([
-      new Date(),
-      registrationId,
-      'Stripe',
-      amountPaid,
-      payerEmail,
-      (pi && typeof pi === 'object' ? pi.id : pi) || session.id
-    ]);
+    var transactionId = (pi && typeof pi === 'object' ? pi.id : pi) || session.id;
 
-    // Update registration status
-    updatePaymentStatus(registrationId, 'Paid - ' + paymentLabel, amountPaid);
+    // Stripe can deliver the same event more than once (retries after a slow or
+    // failed response, or more than one webhook endpoint configured). Record each
+    // payment only once: lock, then skip if this transaction is already logged.
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      var paymentSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Payments');
+      if (isTransactionRecorded(paymentSheet, [transactionId, session.id])) {
+        Logger.log('Webhook duplicate ignored: ' + transactionId + ' (' + registrationId + ')');
+        return { status: 'duplicate', registrationId: registrationId };
+      }
+      paymentSheet.appendRow([
+        new Date(),
+        registrationId,
+        'Stripe',
+        amountPaid,
+        payerEmail,
+        transactionId
+      ]);
+      SpreadsheetApp.flush();
+
+      // Update registration status
+      updatePaymentStatus(registrationId, 'Paid - ' + paymentLabel, amountPaid);
+    } finally {
+      lock.releaseLock();
+    }
 
     return { status: 'ok', registrationId: registrationId };
   } catch (e) {
     return { status: 'error', message: e.message };
   }
+}
+
+/** True if any of the given IDs already appears in the Payments TransactionID column. */
+function isTransactionRecorded(paymentSheet, ids) {
+  var lastRow = paymentSheet.getLastRow();
+  if (lastRow < 2) return false;
+  var headers = paymentSheet.getRange(1, 1, 1, paymentSheet.getLastColumn()).getValues()[0];
+  var col = headers.indexOf('TransactionID');
+  if (col < 0) col = 5;
+  var existing = paymentSheet.getRange(2, col + 1, lastRow - 1, 1).getValues();
+  for (var i = 0; i < existing.length; i++) {
+    var v = String(existing[i][0]);
+    if (v && ids.indexOf(v) >= 0) return true;
+  }
+  return false;
 }
 
 function updatePaymentStatus(registrationId, status, amount) {
