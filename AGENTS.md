@@ -7,7 +7,7 @@ Operational notes for anyone (human or AI agent) working on this repo. User-faci
 ## What This Is
 A conference registration system replacing the old Google Form-based registration for the Washington SAR annual conference. Built for the `washingtonsar.org` Google Workspace.
 
-- **The form** is a static page on GitHub Pages (`docs/index.html`, served at https://registration.wassarccc.org).
+- **The form** is a static page on GitHub Pages (`docs/index.html`, served at https://registration.washingtonsar.org).
 - **The server** is a Google Apps Script web app bound to the Google Sheet. It serves JSON only: form config, registration lookup/save, email codes, Stripe links and the Stripe webhook.
 - **The data and settings** live in the Sheet.
 
@@ -26,7 +26,7 @@ Everything the system depends on. If the current maintainer can't continue, a su
 | Cloud Function `stripeWebhookProxy` | GCP project above; source in `cloud-function/` | Relays Stripe webhooks to Apps Script | Card payments stop auto-marking paid (can still record by hand) | (same as GCP) |
 | Stripe account (the one *without* "[Donorbox]") | dashboard.stripe.com | Card payments, receipts, webhooks; keys stored in Script Properties | Card payments fail; check/Zelle still work | _fill in_ |
 | GitHub repo + Pages | github.com/washington-sar | Source code, and **hosts the registration form** (`docs/` on `master`) | **Site down** | washington-sar org admins |
-| Cloudflare DNS for wassarccc.org | Cloudflare | CNAME `registration.wassarccc.org` → GitHub Pages | Site URL stops resolving (`washington-sar.github.io/wassar-conference-registration/` still works) | _fill in_ |
+| DNS for washingtonsar.org | Nameservers `ns1`/`ns2.wellwaterdesign.com` (managed by the webmaster, *not* Cloudflare) | CNAME `registration.washingtonsar.org` → `washington-sar.github.io` | Site URL stops resolving (`washington-sar.github.io/wassar-conference-registration/` still works) | webmaster |
 | Link/embed on washingtonsar.org | TBD (webmaster) | Points the public at the form | Public link breaks | webmaster |
 | clasp CLI login | Maintainer's computer (`~/.clasprc.json`) | Pushing code changes from git | Only needed for code changes; sheet edits don't need it | each maintainer logs in themselves |
 
@@ -44,6 +44,7 @@ Everything the system depends on. If the current maintainer can't continue, a su
 - **API URL** (used by `docs/index.html` as `API_URL` and by the webhook relay):
   `https://script.google.com/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec`
   Opening it in a browser just shows "registration has moved to …". It is not a page for people.
+- **Currently deployed**: `@68` (server-side meal pricing + JSON API). Check with `npx clasp list-deployments`; only `@HEAD` (always present) and the deployment above should exist.
 - **Bound to**: "WSSAR Conference Registration" Google Sheet in the washingtonsar.org workspace
 - **Owner / deploys as**: registration@washingtonsar.org (`executeAs: USER_DEPLOYING`, `access: ANYONE_ANONYMOUS`)
 - **GCP project**: `509283132994` (wassar-conference-registration). Required for external (non-Workspace) access; OAuth consent screen is External + Published. Also hosts the webhook relay — see [Google Cloud](#google-cloud-project--billing).
@@ -58,7 +59,7 @@ npx clasp deploy -i AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-T
 - Always pass `-i <DEPLOYMENT_ID>`; without it clasp creates a *new* deployment with a new URL, which the form and webhook relay don't know about.
 - `clasp push` alone changes only HEAD: the Sheet's Registration Admin menu runs it at once, and the public API doesn't change until `clasp deploy`.
 - Changes to `docs/index.html` go live when pushed to GitHub `master` (Pages rebuilds in about a minute).
-- **Testing server changes before going live:** `npx clasp deploy -d "test"` (no `-i`) creates a separate test deployment. Serve the form locally (`cd docs && python3 -m http.server 8000 --bind 127.0.0.1`) and open `http://localhost:8000/?api=<test deployment exec URL>`. (`--bind 127.0.0.1` keeps the dev server off the local network; `http.server` otherwise listens on every interface.) The `api=` override works only on localhost. The test deployment writes to the same Sheet and Stripe mode, so delete test rows afterwards, then remove the test deployment in Deploy → Manage deployments.
+- **Testing server changes before going live:** `npx clasp deploy -d "test"` (no `-i`) creates a separate test deployment. Serve the form locally (`cd docs && python3 -m http.server 8000 --bind 127.0.0.1`) and open `http://localhost:8000/?api=<test deployment exec URL>`. (`--bind 127.0.0.1` keeps the dev server off the local network; `http.server` otherwise listens on every interface.) The `api=` override works only on localhost. The test deployment writes to the same Sheet and Stripe mode, so delete test rows afterwards, then delete the deployment: `npx clasp delete-deployment <id>` (`npx clasp list-deployments` to find it). **Don't leave it running** — it is an anonymous public endpoint writing to the live Sheet, and it keeps serving whatever code it was cut from even after the real deployment moves on.
 - After deploying, confirm the version in **Deploy → Manage deployments** in the Apps Script editor.
 - Tag the version in the commit message, e.g. `... (v65)`.
 
@@ -72,18 +73,37 @@ curl -s -X POST https://oauth2.googleapis.com/token \
   -d "redirect_uri=http://localhost:8888" \
   -d "grant_type=authorization_code"
 ```
-Then put the returned tokens into `~/.clasprc.json`.
+Then write the returned tokens to `~/.clasprc.json`. **clasp 3 changed this file's shape** — tokens now live under a `tokens.default` key, and a v1-style flat file is ignored:
+```json
+{
+  "tokens": {
+    "default": {
+      "type": "authorized_user",
+      "client_id": "<clasp's client_id>",
+      "client_secret": "<clasp's client_secret>",
+      "access_token": "<access_token>",
+      "refresh_token": "<refresh_token>",
+      "token_type": "Bearer",
+      "scope": "<scope from the response>",
+      "expiry_date": 1234567890000
+    }
+  }
+}
+```
+`expiry_date` is epoch **milliseconds** (now + `expires_in` × 1000). Create the file mode `0600`. Verify with `npx clasp show-authorized-user`, which should print `registration@washingtonsar.org`.
 
 About these values:
-- `client_id` / `client_secret` identify the **clasp app itself**, not you. They are the same for every clasp user and ship inside the npm package. Copy them from `~/.clasprc.json` or `node_modules/@google/clasp`. They don't change per login and aren't yours to rotate.
-- The `code` is single-use and expires within minutes.
+- `client_id` / `client_secret` identify the **clasp app itself**, not you. They are the same for every clasp user and ship inside the npm package — `DEFAULT_CLASP_OAUTH_CLIENT_ID` / `DEFAULT_CLASP_OAUTH_CLIENT_SECRET` in `node_modules/@google/clasp/build/src/auth/oauth_client.js`. They don't change per login and aren't yours to rotate.
+- The `code` is single-use and expires within minutes, so have the `curl` ready before you authorize.
+- Run `npm ci` first if `node_modules/` is absent — `npx clasp` fails outright without it.
+- `src/.clasp.json` is gitignored, so a fresh clone has none. Recreate it with the Script ID above and `"rootDir": "."`.
 - The returned **refresh token** in `~/.clasprc.json` *is* a real, long-lived credential for registration@washingtonsar.org. It lives only in your home directory, never in the repo. To revoke it: Google Account → Security → Third-party apps with account access → remove clasp.
 
 ## Source Files
 | File | Purpose |
 |------|---------|
-| `docs/index.html` | **The registration form** (email-first flow, multi-step form, payment options, post-Stripe "Payment Received" view via `?page=confirm`). Static page; calls the API with `fetch`. Conference logo embedded as base64 JPEG. |
-| `docs/CNAME` | Custom domain for GitHub Pages |
+| `docs/index.html` | **The registration form** (email-first flow, multi-step form, payment options, post-Stripe "Payment Received" view via `?page=confirm`). Self-contained static page — no iframe, no framework; calls the API with `fetch`. Conference logo embedded as base64 JPEG. |
+| `docs/CNAME` | Custom domain for GitHub Pages — `registration.washingtonsar.org` |
 | `src/Api.js` | `doGet`/`doPost`: JSON API for the form (`formData`, `status`, `verify`, `submit`) and Stripe webhook routing. `getSiteUrl()`. |
 | `src/Code.js` | Registration CRUD, OTP codes, confirmation emails |
 | `src/Config.js` | Sheet readers (getAllConfig, getMealOptions, getPricing, getFields, etc.) |
@@ -94,11 +114,13 @@ About these values:
 | `cloud-function/index.js` | `stripeWebhookProxy`: GCP Cloud Function relaying Stripe webhooks to Apps Script |
 
 ## Website Hosting
-**Current:** `https://registration.wassarccc.org` serves `docs/index.html` from GitHub Pages (`master` branch, `/docs` folder).
-- DNS: Cloudflare CNAME `registration` → `washington-sar.github.io`, **DNS only (grey cloud)**. Cloudflare proxying interferes with GitHub Pages' HTTPS certificate.
-- The page's address is also set in the Sheet's Config tab as `SiteUrl` (default `https://registration.wassarccc.org/`). Stripe sends users back to it after paying (`?page=confirm`) or cancelling (`?email=`). **If the site moves, update `SiteUrl`**. No code change is needed.
-- **Final location is pending the webmaster.** Options: link to the page; embed it with `<iframe src="https://registration.wassarccc.org/" allow="payment" style="width:100%;height:100vh;border:none"></iframe>`; or copy `docs/index.html` onto that site. Any of these works, because none of them load a page from Google. If the address changes, update `SiteUrl` and the CNAME.
+**Current:** `https://registration.washingtonsar.org` serves `docs/index.html` from GitHub Pages (`master` branch, `/docs` folder). Live since 7 Dec 2026.
+- DNS: CNAME `registration` → `washington-sar.github.io` in the washingtonsar.org zone, which the webmaster manages on `ns1`/`ns2.wellwaterdesign.com`. The domain is **not** on Cloudflare, so there is no proxy/grey-cloud setting to worry about.
+- The page's address is also set in the Sheet's Config tab as `SiteUrl`. Stripe sends users back to it after paying (`?page=confirm`) or cancelling (`?email=`). **If the site moves, update `SiteUrl`** and run "Update Website from Sheet". No code change is needed. `Api.js` has a `DEFAULT_SITE_URL` fallback used only when `SiteUrl` is blank — keep it in step with reality.
+- **Moving the form again takes exactly two changes:** `docs/CNAME` (push to `master`) and Config `SiteUrl` (+ macro). Do them together; a mismatch sends Stripe payers to a host that no longer serves the page.
+- `registration.wassarccc.org` was a stand-in used only to test the CNAME before the washingtonsar.org record existed. It is retired and now 404s. GitHub Pages serves **one** custom domain per repo, so the two could never run in parallel.
 - The repo must stay public for free GitHub Pages. It contains no secrets.
+- **Enforce HTTPS**: GitHub clears the "Enforce HTTPS" setting every time the Pages custom domain changes, and does *not* restore it once the new certificate is issued — the site silently keeps answering plain `http://`. After any domain change, re-enable it (Settings → Pages → Enforce HTTPS, or `gh api -X PUT repos/washington-sar/wassar-conference-registration/pages -F https_enforced=true`) and confirm `curl -I http://<host>/` returns `301` to `https://`. Certificate issue plus propagation takes a few minutes, during which the Pages API may report `status: building` and edge nodes answer inconsistently; that settles on its own.
 
 ### Why the form isn't served by Google
 Until v67 the form was an Apps Script HtmlService page shown in an iframe. When a browser loads a page from `script.google.com`, it sends its Google sign-in cookies, and Google tries to pick an account. With several accounts signed in, some browsers got "Sorry, unable to open the file at this time". This happened consistently in **Edge**, even with the `/a/washingtonsar.org/` URL form, which Google now redirects to the plain URL anyway. Redirects, iframes and `authuser=` didn't help. Moving the page off Google and calling the API with `credentials: 'omit'` removes Google sign-in from the picture entirely: every visitor is anonymous, like a private window.
@@ -188,5 +210,6 @@ Protects personal/medical/payment details from anyone who merely knows a registr
 6. Swap the logo in `docs/index.html` if the conference logo changed; commit and push to GitHub.
 
 ## Open TODOs
-1. **Final hosting location**: waiting on the webmaster. See [Website Hosting](#website-hosting) for the options; update `SiteUrl` if the address changes.
-2. **Running total on Meals step** — currently only on Extras/Review.
+1. **Flip `StripeTestMode` to `FALSE` on 1 January 2027.** It is deliberately `TRUE` until then, so until that date no card is actually charged — Checkout runs against the Stripe sandbox. After flipping, run "Update Website from Sheet" and put one real card through end-to-end, then refund it.
+2. **Public link/embed on washingtonsar.org**: waiting on the webmaster. Options: link to https://registration.washingtonsar.org; embed it with `<iframe src="https://registration.washingtonsar.org/" allow="payment" style="width:100%;height:100vh;border:none"></iframe>`; or copy `docs/index.html` onto that site. All three work, because none of them load a page from Google.
+3. **Running total on Meals step** — currently only on Extras/Review.

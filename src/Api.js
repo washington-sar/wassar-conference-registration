@@ -20,7 +20,10 @@
  * which Apps Script can't answer.
  */
 
-var DEFAULT_SITE_URL = 'https://registration.wassarccc.org/';
+// Fallback only — the live address comes from the Config tab's "SiteUrl".
+// Keep this in step with docs/CNAME: it is what Stripe redirects to if SiteUrl
+// is ever blank or the Config read throws.
+var DEFAULT_SITE_URL = 'https://registration.washingtonsar.org/';
 var SESSION_TTL_SECONDS = 1800;   // verified edit session: 30 min
 var RESEND_GUARD_SECONDS = 60;    // don't email the same address more often than this
 
