@@ -44,7 +44,7 @@ Everything the system depends on. If the current maintainer can't continue, a su
 - **API URL** (used by `docs/index.html` as `API_URL` and by the webhook relay):
   `https://script.google.com/macros/s/AKfycbyRu1YlnDGku8YpPGjllc8QuXtZtt7tnnYqgePLvZIb_wPJQeH7TK-TU2OwHUFp4U2x/exec`
   Opening it in a browser just shows "registration has moved to …". It is not a page for people.
-- **Currently deployed**: `@68` (server-side meal pricing + JSON API). Check with `npx clasp list-deployments`; only `@HEAD` (always present) and the deployment above should exist.
+- **Currently deployed**: `@69`. Check with `npx clasp list-deployments`; only `@HEAD` (always present) and the deployment above should exist.
 - **Bound to**: "WSSAR Conference Registration" Google Sheet in the washingtonsar.org workspace
 - **Owner / deploys as**: registration@washingtonsar.org (`executeAs: USER_DEPLOYING`, `access: ANYONE_ANONYMOUS`)
 - **GCP project**: `509283132994` (wassar-conference-registration). Required for external (non-Workspace) access; OAuth consent screen is External + Published. Also hosts the webhook relay — see [Google Cloud](#google-cloud-project--billing).
