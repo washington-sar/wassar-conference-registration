@@ -142,7 +142,6 @@ function sessionEmail_(token) {
 }
 
 var MAX_GUESTS = 20;
-var MAX_REGISTRATION_COUNT = 10;
 var MAX_RAFFLE_TICKETS = 1000;
 var MAX_DONATION = 100000;
 
@@ -162,9 +161,13 @@ var MAX_DONATION = 100000;
  * Returns '' when the data is clean, else a message to show the registrant.
  */
 function sanitizeSubmission_(data) {
+  // Price from the compiled copy the form was built from (FORM_DATA), not the
+  // live Meals tab: if someone edits Meals without running "Update Website from
+  // Sheet", the two disagree, and pricing from the live tab would reject every
+  // choice the visitor can see, with no way for them to fix it by reloading.
   var mealOptions;
   try {
-    mealOptions = getMealOptions();
+    mealOptions = JSON.parse(getFormData()).meals || {};
   } catch (e) {
     Logger.log('Meal price load failed: ' + e.message);
     return 'Could not load meal prices. Please try again in a moment.';
@@ -210,10 +213,12 @@ function sanitizeSubmission_(data) {
       'Please reload the page and choose again.';
   }
 
+  // One registration fee per person: the registrant plus each guest. Derived
+  // here, never taken from the browser, so it can't be understated.
+  data.registrationCount = 1 + data.guests.length;
+
   // Counts and the free-form donation are multiplied by sheet prices or added
   // outright, so a negative value here would subtract from the total.
-  var regCount = Math.floor(Number(data.registrationCount));
-  data.registrationCount = (regCount >= 1 && regCount <= MAX_REGISTRATION_COUNT) ? regCount : 1;
 
   var raffle = Math.floor(Number(data.raffleTickets));
   data.raffleTickets = (raffle >= 0 && raffle <= MAX_RAFFLE_TICKETS) ? raffle : 0;
@@ -230,7 +235,8 @@ function sanitizeSubmission_(data) {
     if (tiers[donation]) {
       data.donation = donation;
     } else {
-      var amount = Number(donation);
+      // Whole cents: Stripe amounts are integer cents (see toCents_ in Stripe.js).
+      var amount = Math.round(Number(donation) * 100) / 100;
       data.donation = (isFinite(amount) && amount > 0) ? Math.min(amount, MAX_DONATION) : '';
     }
   }

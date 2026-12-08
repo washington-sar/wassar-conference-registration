@@ -81,6 +81,15 @@ function createStripeUrl(stripeAmount, registrationId, email, formData) {
   }
 }
 
+/**
+ * Dollars → integer cents. Stripe rejects a fractional unit_amount, and float
+ * math makes one easily (19.99 * 100 = 1998.9999999999998); that failure was
+ * swallowed and the registrant just got no card payment link.
+ */
+function toCents_(dollars) {
+  return Math.round(Number(dollars) * 100);
+}
+
 function buildLineItems(formData) {
   var pricing = getPricing();
   var items = [];
@@ -103,7 +112,7 @@ function buildLineItems(formData) {
     }
   }
   if (regMealTotal > 0) {
-    items.push({ name: 'Registration & Meals', amount: regMealTotal * 100 });
+    items.push({ name: 'Registration & Meals', amount: toCents_(regMealTotal) });
   }
 
   // Raffle tickets
@@ -111,7 +120,7 @@ function buildLineItems(formData) {
   var rafflePrice = pricing['Raffle Tickets'] ? pricing['Raffle Tickets'].price : 25;
   var raffleTotal = raffleCount * rafflePrice;
   if (raffleTotal > 0) {
-    items.push({ name: 'Raffle Tickets (' + raffleCount + ')', amount: raffleTotal * 100 });
+    items.push({ name: 'Raffle Tickets (' + raffleCount + ')', amount: toCents_(raffleTotal) });
   }
 
   // Donation
@@ -128,7 +137,7 @@ function buildLineItems(formData) {
       var donationNote = config['DonationNote'] || 'Tax-deductible. EIN: 91-1167420';
       items.push({
         name: 'Donation — $' + donationAmount.toFixed(2) + ' tax-deductible',
-        amount: donationAmount * 100,
+        amount: toCents_(donationAmount),
         description: donationNote
       });
     }
