@@ -142,6 +142,7 @@ This also means **no public page has `google.script.run`**. Any HtmlService page
 ## Stripe Setup
 - **Which account**: The Stripe login holds two accounts. Conference payments go to the one *without* the "[Donorbox]" prefix. Both `STRIPE_TEST_KEY` (sandbox) and `STRIPE_SECRET_KEY` (live) belong to it.
 - **Test/live toggle**: `StripeTestMode` on the Config tab (`TRUE` → `STRIPE_TEST_KEY`, `FALSE` → `STRIPE_SECRET_KEY`).
+- **Live since 31 December 2026** (`StripeTestMode` = `FALSE`), verified with a real card payment that was marked paid automatically. The server reads the toggle straight from the Sheet, so changing it takes effect immediately.
 - **Webhooks**: test and live endpoints both point at the Cloud Function, event `checkout.session.completed`.
 - **Webhook verification**: Apps Script can't read the `Stripe-Signature` header, so signing secrets aren't used. `handleStripeWebhook` re-fetches the checkout session from the Stripe API and records a payment only if Stripe reports it paid. Forged events, and test-mode events while in live mode, are rejected.
 - **Payment status** shows card brand + last4 (e.g. "Paid - Visa 4242") via expanded payment intent.
@@ -156,6 +157,7 @@ This also means **no public page has `google.script.run`**. Any HtmlService page
 6. **clasp auth expires** periodically. See [clasp login](#clasp-login).
 7. **Silent failures**: Stripe and email errors are caught so registration still succeeds. Check the Apps Script Executions log when something "didn't happen".
 8. **Never trust a price from the browser.** The form posts `{option, price}` per meal, and `calculateTotal()` / `buildLineItems()` read that `price` directly. `sanitizeSubmission_()` (Api.js) re-prices every entry from the Meals tab and clamps the counts and donation *before* `submitRegistration()` sees the data — that is the trust boundary. Don't move the re-pricing down into `buildLineItems()`: `lookupRegistration()` passes a synthetic `{'Meals': {option: '', price: <remainder of TotalDue>}}` entry that has no Meals row and must keep its server-computed price. Any new write path must call `sanitizeSubmission_()` itself.
+9. **Don't delete Registrations rows once registration is open.** `generateRegistrationId()` numbers from the sheet's last row, so deleting a row can give the next registrant an ID that is already in use. Mark cancellations instead. Clearing all rows between years is fine.
 
 ## API Trust Boundary
 Everything reachable without the OTP token, and what guards it:
@@ -210,6 +212,5 @@ Protects personal/medical/payment details from anyone who merely knows a registr
 6. Swap the logo in `docs/index.html` if the conference logo changed; commit and push to GitHub.
 
 ## Open TODOs
-1. **Flip `StripeTestMode` to `FALSE` on 1 January 2027.** It is deliberately `TRUE` until then, so until that date no card is actually charged — Checkout runs against the Stripe sandbox. After flipping, run "Update Website from Sheet" and put one real card through end-to-end, then refund it.
-2. **Public link/embed on washingtonsar.org**: waiting on the webmaster. Options: link to https://registration.washingtonsar.org; embed it with `<iframe src="https://registration.washingtonsar.org/" allow="payment" style="width:100%;height:100vh;border:none"></iframe>`; or copy `docs/index.html` onto that site. All three work, because none of them load a page from Google.
-3. **Running total on Meals step** — currently only on Extras/Review.
+1. **Public link/embed on washingtonsar.org**: waiting on the webmaster. Options: link to https://registration.washingtonsar.org; embed it with `<iframe src="https://registration.washingtonsar.org/" allow="payment" style="width:100%;height:100vh;border:none"></iframe>`; or copy `docs/index.html` onto that site. All three work, because none of them load a page from Google.
+2. **Running total on Meals step** — currently only on Extras/Review.
