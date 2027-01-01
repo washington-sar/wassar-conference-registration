@@ -485,7 +485,12 @@ function buildSummaryText(formData, registrationId) {
     lines.push('\nSpecial Meal Requests: ' + formData.specialMealRequests);
   }
   if (formData.raffleTickets) lines.push('Raffle Tickets: ' + formData.raffleTickets);
-  if (formData.donation) lines.push('Donation: ' + formData.donation);
+  if (formData.donation) {
+    // Either a named Pricing tier ("Patron") or a custom dollar amount
+    var tier = getPricing()[formData.donation];
+    var amount = '$' + (tier ? tier.price : Number(formData.donation) || 0).toFixed(2).replace(/\.00$/, '');
+    lines.push('Donation: ' + (tier ? formData.donation + ' (' + amount + ')' : amount));
+  }
 
   return lines.join('\n');
 }
