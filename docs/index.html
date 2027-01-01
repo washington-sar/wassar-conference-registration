@@ -492,15 +492,21 @@
     if (reg.Donation) {
       var dd = document.getElementById('donation');
       if (dd) {
-        dd.value = reg.Donation;
-        if (dd.value !== reg.Donation) { dd.value = 'custom'; document.getElementById('customDonation').style.display = 'block'; document.getElementById('customDonation').value = reg.Donation; }
+        // The sheet stores a dollar amount (older rows: the tier name). Reselect the matching tier.
+        var saved = String(reg.Donation), match = '', p = formData.pricing;
+        for (var t = 0; t < dd.options.length; t++) {
+          var tv = dd.options[t].value;
+          if (tv && (tv === saved || (p[tv] && p[tv].price === Number(saved)))) { match = tv; break; }
+        }
+        dd.value = match;
+        if (!match) { dd.value = 'custom'; document.getElementById('customDonation').style.display = 'block'; document.getElementById('customDonation').value = reg.Donation; }
       }
     }
     if (reg.guests && reg.guests.length > 0) {
       guests = [];
       for (var i = 0; i < reg.guests.length; i++) {
         guests.push({ name: reg.guests[i].name || '', email: reg.guests[i].email || '',
-          affiliations: reg.guests[i].affiliations || '', specialMealRequests: reg.guests[i].specialMealRequests || '', meals: {} });
+          affiliations: reg.guests[i].affiliations || '', specialMealRequests: reg.guests[i].specialMealRequests || '', meals: parseGuestMeals(reg.guests[i].mealsRaw) });
       }
       renderGuests();
     }
@@ -508,10 +514,26 @@
       try {
         var meals = typeof reg.MealSelections === 'string' ? JSON.parse(reg.MealSelections) : reg.MealSelections;
         window._compatriotMeals = meals;
-        window._savedMeals = meals;
       } catch(me) {}
     }
     updateTotal();
+  }
+
+  // Guests tab text ("Event: Option; Event: Option") back to {event: {option, price}}.
+  // Matches against the known choices, since names may themselves contain ; or :
+  function parseGuestMeals(raw) {
+    function norm(t) { return String(t || '').replace(/\s+/g, ' ').replace(/ ?; ?/g, ';').trim().toLowerCase(); }
+    var text = ';' + norm(raw) + ';', meals = {};
+    for (var event in formData.meals) {
+      var options = formData.meals[event];
+      for (var i = 0; i < options.length; i++) {
+        if (text.indexOf(';' + norm(event + ': ' + options[i].option) + ';') >= 0) {
+          meals[event] = { option: options[i].option, price: Number(options[i].price) || 0 };
+          break;
+        }
+      }
+    }
+    return meals;
   }
 
   function validateContact() {
@@ -554,15 +576,16 @@
   function buildMealSelections() {
     var container = document.getElementById('mealSelections');
     container.innerHTML = '';
-    var saved = window._savedMeals || {};
+    var saved = window._compatriotMeals || {};
     for (var event in formData.meals) {
       var options = formData.meals[event];
       var html = '<div class="meal-event"><h4>' + esc(event) + '</h4>';
       var savedOption = saved[event] ? saved[event].option : '';
       html += '<div class="meal-person">Compatriot:</div>' + buildMealSelect('compatriot', event, options, savedOption);
       for (var i = 0; i < guests.length; i++) {
+        var gm = guests[i].meals && guests[i].meals[event];
         html += '<div class="meal-person">' + esc(guests[i].name || 'Guest ' + (i+1)) + ':</div>' +
-          buildMealSelect('guest-' + i, event, options, '');
+          buildMealSelect('guest-' + i, event, options, gm ? gm.option : '');
       }
       html += '</div>';
       container.innerHTML += html;

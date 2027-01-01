@@ -102,7 +102,7 @@ function appendRegistrationRow(sheet, registrationId, data) {
     data.registrationCount || 1,
     data.specialMealRequests || '',
     data.raffleTickets || 0,
-    data.donation || '',
+    donationAmount_(data.donation) || '',
     calculateTotal(data),
     'Unpaid',
     0,
@@ -125,7 +125,7 @@ function updateRegistrationRow(sheet, row, registrationId, data) {
     data.registrationCount || 1,
     data.specialMealRequests || '',
     data.raffleTickets || 0,
-    data.donation || '',
+    donationAmount_(data.donation) || '',
     calculateTotal(data),
     sheet.getRange(row, 16).getValue(), // preserve payment status
     sheet.getRange(row, 17).getValue(), // preserve amount paid
@@ -164,7 +164,7 @@ function saveGuests(registrationId, guests) {
     var mealValues = [];
     if (g.meals) {
       for (var event in g.meals) {
-        mealValues.push(event + ': ' + g.meals[event]);
+        mealValues.push(event + ': ' + g.meals[event].option);
       }
     }
     sheet.appendRow([
@@ -179,6 +179,13 @@ function saveGuests(registrationId, guests) {
 }
 
 // ── Total Calculation ──
+
+/** Dollar amount of a donation: a Pricing tier name, or a custom amount. 0 if none. */
+function donationAmount_(donation) {
+  if (!donation) return 0;
+  var tier = getPricing()[donation];
+  return tier ? tier.price : (Number(donation) || 0);
+}
 
 function calculateTotal(formData) {
   var pricing = getPricing();
