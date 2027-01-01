@@ -195,7 +195,7 @@ Protects personal/medical/payment details from anyone who merely knows a registr
 | Affiliations | Checkbox options for compatriot affiliations |
 | Meals | Event, Option, Price — row order = display order |
 | Pricing | Item, Price, Description — "Donation" items become the donation dropdown |
-| Registrations | One row per registrant (18 columns incl. MealSelections in col R). Donation is a dollar amount (rows before v72 may hold the tier name) |
+| Registrations | One row per registrant (18 columns incl. MealSelections in col R, same text format as Guests; rows before v73 may hold JSON, which the form still reads). Donation is a dollar amount (rows before v72 may hold the tier name) |
 | Guests | One row per guest, linked by RegistrationID. Meals is `Event: Option; Event: Option`; the form reads it back when a registration is reopened, so hand edits must use the exact event and option names from the Meals tab |
 | Payments | Payment records (auto from Stripe webhook, manual via Admin sidebar) |
 

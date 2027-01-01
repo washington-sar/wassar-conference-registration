@@ -506,22 +506,21 @@
       guests = [];
       for (var i = 0; i < reg.guests.length; i++) {
         guests.push({ name: reg.guests[i].name || '', email: reg.guests[i].email || '',
-          affiliations: reg.guests[i].affiliations || '', specialMealRequests: reg.guests[i].specialMealRequests || '', meals: parseGuestMeals(reg.guests[i].mealsRaw) });
+          affiliations: reg.guests[i].affiliations || '', specialMealRequests: reg.guests[i].specialMealRequests || '', meals: parseMeals(reg.guests[i].mealsRaw) });
       }
       renderGuests();
     }
     if (reg.MealSelections) {
-      try {
-        var meals = typeof reg.MealSelections === 'string' ? JSON.parse(reg.MealSelections) : reg.MealSelections;
-        window._compatriotMeals = meals;
-      } catch(me) {}
+      // Rows saved before v73 hold JSON
+      try { window._compatriotMeals = JSON.parse(reg.MealSelections); }
+      catch(me) { window._compatriotMeals = parseMeals(reg.MealSelections); }
     }
     updateTotal();
   }
 
-  // Guests tab text ("Event: Option; Event: Option") back to {event: {option, price}}.
+  // Sheet text ("Event: Option; Event: Option") back to {event: {option, price}}.
   // Matches against the known choices, since names may themselves contain ; or :
-  function parseGuestMeals(raw) {
+  function parseMeals(raw) {
     function norm(t) { return String(t || '').replace(/\s+/g, ' ').replace(/ ?; ?/g, ';').trim().toLowerCase(); }
     var text = ';' + norm(raw) + ';', meals = {};
     for (var event in formData.meals) {

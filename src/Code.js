@@ -106,7 +106,7 @@ function appendRegistrationRow(sheet, registrationId, data) {
     calculateTotal(data),
     'Unpaid',
     0,
-    JSON.stringify(data.meals || {})
+    mealsText_(data.meals)
   ]);
 }
 
@@ -129,7 +129,7 @@ function updateRegistrationRow(sheet, row, registrationId, data) {
     calculateTotal(data),
     sheet.getRange(row, 16).getValue(), // preserve payment status
     sheet.getRange(row, 17).getValue(), // preserve amount paid
-    JSON.stringify(data.meals || {})
+    mealsText_(data.meals)
   ];
   sheet.getRange(row, 1, 1, values.length).setValues([values]);
 }
@@ -143,6 +143,16 @@ function findRegistrationRowByEmail(email) {
     }
   }
   return -1;
+}
+
+/**
+ * Meals as sheet text: "Event: Option; Event: Option". Used for registrants and
+ * guests alike; parseMeals() in docs/index.html reads it back.
+ */
+function mealsText_(meals) {
+  var parts = [];
+  for (var event in meals || {}) parts.push(event + ': ' + String(meals[event].option).trim());
+  return parts.join('; ');
 }
 
 // ── Guest Management ──
@@ -161,19 +171,13 @@ function saveGuests(registrationId, guests) {
   // Add new guests
   for (var j = 0; j < guests.length; j++) {
     var g = guests[j];
-    var mealValues = [];
-    if (g.meals) {
-      for (var event in g.meals) {
-        mealValues.push(event + ': ' + g.meals[event].option);
-      }
-    }
     sheet.appendRow([
       registrationId,
       g.name || '',
       g.email || '',
       g.affiliations || '',
       g.specialMealRequests || '',
-      mealValues.join('; ')
+      mealsText_(g.meals)
     ]);
   }
 }
